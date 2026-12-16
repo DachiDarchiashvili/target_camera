@@ -1,5 +1,10 @@
 # Project: Target Camera — Android Expo App
 
+## Requirements
+
+Product requirements are in [docs/requirements.md](docs/requirements.md). Read them before
+designing or building a feature.
+
 ## Target platform
 
 This is an **Android-only** Expo app. Do not implement iOS-only or web-only features.

@@ -4,6 +4,8 @@ Target Camera is an Android-only app built with TypeScript,
 [Expo SDK 58](https://docs.expo.dev/versions/v58.0.0/), React Native 0.88,
 and React 19. It uses Expo Router for file-based navigation.
 
+See [the requirements](docs/requirements.md) for what the app is meant to do.
+
 ## Run on Android
 
 Install Node.js and npm, then start an Android emulator or connect an Android
