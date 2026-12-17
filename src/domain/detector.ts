@@ -19,6 +19,10 @@ export type DetectorConfig = {
   maxShift: number;
   /** Frames averaged into the reference. */
   referenceFrames: number;
+  /** Fraction of pixels that may differ clearly from the previous frame while the picture still counts as steady. */
+  steadyFraction: number;
+  /** Steady frames in a row, while paused, after which the target counts as moved. */
+  movedFrames: number;
 };
 
 export const defaultConfig = (holePx = 8): DetectorConfig => {
@@ -34,6 +38,8 @@ export const defaultConfig = (holePx = 8): DetectorConfig => {
     pauseFraction: 0.15,
     maxShift: 3,
     referenceFrames: 5,
+    steadyFraction: 0.01,
+    movedFrames: 100,
   };
 };
 
@@ -58,7 +64,17 @@ export type Detector = {
   candidates: Candidate[];
   /** Steady frames in a row since the last pause. */
   steady: number;
+  /** While paused: the last frame, to see whether the picture has settled. */
+  previous: Grey | null;
+  /** While paused: frames in a row that matched the one before. */
+  stuck: number;
 };
+
+/**
+ * True when the picture has been steady for a long time yet still does not match the reference:
+ * the camera or the target has moved, rather than somebody walking past.
+ */
+export const isMoved = (d: Detector): boolean => d.status === 'paused' && d.stuck >= d.config.movedFrames;
 
 export const createDetector = (config: DetectorConfig): Detector => ({
   config,
@@ -68,6 +84,8 @@ export const createDetector = (config: DetectorConfig): Detector => ({
   reference: null,
   candidates: [],
   steady: 0,
+  previous: null,
+  stuck: 0,
 });
 
 /** A grid, in pixels, on which a hole of `caliberMm` is about 8 px wide; the long side is at most 400. */
@@ -124,7 +142,18 @@ export function step(d: Detector, frame: Grey): { detector: Detector; hits: Foun
 
   // A big change (a person, a shadow) or a shake too big to cancel: wait until things settle.
   if ((trusted && found.atEdge) || changed > c.pauseFraction * overlap) {
-    return { detector: { ...d, status: 'paused', candidates: [], steady: 0 }, hits: [] };
+    const still = d.previous !== null && changedFraction(d.previous, frame, c.darker) < c.steadyFraction;
+    return {
+      detector: {
+        ...d,
+        status: 'paused',
+        candidates: [],
+        steady: 0,
+        previous: frame,
+        stuck: still ? d.stuck + 1 : 0,
+      },
+      hits: [],
+    };
   }
   const steady = d.steady + 1;
   const status = d.status === 'paused' && steady < c.confirmFrames ? 'paused' : 'watching';
@@ -150,7 +179,15 @@ export function step(d: Detector, frame: Grey): { detector: Detector; hits: Foun
       candidates.push({ x: b.x, y: b.y, seen });
     }
   }
-  return { detector: { ...d, status, steady, candidates }, hits };
+  return { detector: { ...d, status, steady, candidates, previous: null, stuck: 0 }, hits };
+}
+
+/** Fraction of pixels that differ by more than `level` grey levels; 1 if the sizes differ. */
+function changedFraction(a: Grey, b: Grey, level: number): number {
+  if (a.width !== b.width || a.height !== b.height) return 1;
+  let n = 0;
+  for (let i = 0; i < a.data.length; i++) if (Math.abs(a.data[i] - b.data[i]) > level) n++;
+  return n / a.data.length;
 }
 
 /** How much darker the blob is than the ring of picture just around it, in grey levels. */

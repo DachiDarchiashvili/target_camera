@@ -7,6 +7,7 @@ import {
   createDetector,
   defaultConfig,
   gridFor,
+  isMoved,
   step,
   type DetectorStatus,
 } from '@/domain/detector';
@@ -14,7 +15,14 @@ import type { Point } from '@/domain/geometry';
 
 const FRAME_MS = 100;
 
-type Result = { status: DetectorStatus | 'off'; error: string | null };
+type Result = {
+  status: DetectorStatus | 'off';
+  error: string | null;
+  /** The picture is steady but no longer matches the reference: the camera or target has moved. */
+  moved: boolean;
+  /** Learns a new reference from the current picture. Hits are kept. */
+  relearn: () => void;
+};
 
 /**
  * Watches the straightened target for new holes, about ten times a second, and reports each in
@@ -29,7 +37,8 @@ export function useDetection(
   onHit: (mm: Point) => void,
 ): Result {
   const focused = useIsFocused();
-  const [result, setResult] = useState<Result>({ status: 'off', error: null });
+  const [result, setResult] = useState<Pick<Result, 'status' | 'error' | 'moved'>>({ status: 'off', error: null, moved: false });
+  const [epoch, setEpoch] = useState(0);
   const onHitRef = useRef(onHit);
   useEffect(() => {
     onHitRef.current = onHit;
@@ -49,6 +58,7 @@ export function useDetection(
     let stopped = false;
     let busy = false;
     let last: DetectorStatus | 'off' = 'off';
+    let lastMoved = false;
 
     const tick = () => {
       if (busy) return;
@@ -59,9 +69,11 @@ export function useDetection(
           const r = step(detector, frame);
           detector = r.detector;
           for (const h of r.hits) onHitRef.current({ x: h.x * mmPerPx.x, y: h.y * mmPerPx.y });
-          if (detector.status !== last) {
+          const moved = isMoved(detector);
+          if (detector.status !== last || moved !== lastMoved) {
             last = detector.status;
-            setResult({ status: last, error: null });
+            lastMoved = moved;
+            setResult({ status: last, error: null, moved });
           }
         })
         .catch((e: unknown) => {
@@ -74,6 +86,7 @@ export function useDetection(
             setResult({
               status: last,
               error: e instanceof Error ? e.message : 'No picture from the camera',
+              moved: lastMoved,
             });
         })
         .finally(() => {
@@ -86,7 +99,7 @@ export function useDetection(
       stopped = true;
       clearInterval(timer);
     };
-  }, [camera, calibration, caliberMm, resetKey, focused]);
+  }, [camera, calibration, caliberMm, resetKey, focused, epoch]);
 
-  return result;
+  return { ...result, relearn: () => setEpoch((n) => n + 1) };
 }

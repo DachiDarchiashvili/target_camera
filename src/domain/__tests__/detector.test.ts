@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createDetector, defaultConfig, gridFor, step, type Detector } from '../detector';
+import { createDetector, defaultConfig, gridFor, isMoved, step, type Detector } from '../detector';
 import type { Grey } from '../grey';
 
 function noise(seed: number) {
@@ -176,6 +176,34 @@ describe('robustness', () => {
       expect(r.hits).toEqual([]);
     }
     expect(d.status).toBe('paused');
+  });
+});
+
+describe('moved target', () => {
+  it('is not moved at first, but is once the picture stays steady yet different for 10 seconds', () => {
+    const rnd = noise(11);
+    let d = learned(rnd);
+    for (let i = 0; i < 99; i++) d = step(d, picture([], rnd, { block: true })).detector;
+    expect(d.status).toBe('paused');
+    expect(isMoved(d)).toBe(false);
+    for (let i = 0; i < 3; i++) d = step(d, picture([], rnd, { block: true })).detector;
+    expect(isMoved(d)).toBe(true);
+  });
+
+  it('is not moved while the picture keeps changing, as when somebody walks about', () => {
+    const rnd = noise(12);
+    let d = learned(rnd);
+    for (let i = 0; i < 300; i++) d = step(d, picture([], rnd, { block: i % 2 === 0 })).detector;
+    expect(isMoved(d)).toBe(false);
+  });
+
+  it('stops being moved when the picture matches the reference again', () => {
+    const rnd = noise(13);
+    let d = learned(rnd);
+    for (let i = 0; i < 110; i++) d = step(d, picture([], rnd, { block: true })).detector;
+    expect(isMoved(d)).toBe(true);
+    d = step(d, picture([], rnd)).detector;
+    expect(isMoved(d)).toBe(false);
   });
 });
 

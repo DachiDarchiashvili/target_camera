@@ -174,6 +174,16 @@ export default function LiveScreen() {
           </View>
         </View>
       )}
+      {detection.moved && link.state === 'live' && (
+        <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.lost}>
+          <Text style={styles.lostTitle}>The camera or target seems to have moved</Text>
+          <Text style={styles.small}>
+            Detection is paused because the picture is steady but no longer matches. Hits are kept.
+          </Text>
+          <Button variant="primary" label="Recalibrate" onPress={() => { deselect(); router.push('/calibrate/position'); }} />
+          <Button label="Nothing moved, carry on" onPress={detection.relearn} />
+        </View>
+      )}
       {link.state === 'reconnecting' && (
         <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.lost}>
           <Text style={styles.lostTitle}>Video lost. Reconnecting (try {link.attempt})…</Text>

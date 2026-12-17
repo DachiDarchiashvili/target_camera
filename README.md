@@ -10,7 +10,7 @@ See [the requirements](docs/requirements.md) for what the app is meant to do.
 
 Camera discovery, login, video, calibration, hit detection, groups, sight
 correction, saved sessions with image sharing and the Biallistics hand-off are real in the development build.
-One gap remains (see [Not built yet](#not-built-yet)).
+Every feature in the first-version requirements is built.
 
 - **Development build (real camera):** discovery and video need native code,
   which Expo Go does not have. Build once with
@@ -56,13 +56,14 @@ One gap remains (see [Not built yet](#not-built-yet)).
   are kept, and detection pauses until the picture is steady again, so it does
   not count the gap as a hole. If the camera got a new address while it was
   away, restart the connection from the splash screen.
+- **Realignment:** while detection is paused, the app checks whether the picture
+  is steady but no longer matches the reference. After 10 seconds of that, the
+  live view says the camera or target seems to have moved, and offers
+  **Recalibrate** or **Nothing moved, carry on** (learns a new reference and keeps
+  the hits). Somebody walking about keeps the picture changing, so it does not
+  trigger this. See [the design](docs/superpowers/specs/2026-12-17-realignment-design.md).
 - **Biallistics:** the app publishes the shooting state through a read-only
   content provider; see [the interface](docs/biallistics-interface.md).
-
-### Not built yet
-
-- When the camera or target moves too far, detection pauses, but the app does
-  not yet offer realignment.
 
 ## Run on Android
 
