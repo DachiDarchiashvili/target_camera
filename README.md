@@ -10,7 +10,7 @@ See [the requirements](docs/requirements.md) for what the app is meant to do.
 
 Camera discovery, login, video, calibration, hit detection, groups, sight
 correction, saved sessions with image sharing and the Biallistics hand-off are real in the development build.
-Two gaps remain (see [Not built yet](#not-built-yet)).
+One gap remains (see [Not built yet](#not-built-yet)).
 
 - **Development build (real camera):** discovery and video need native code,
   which Expo Go does not have. Build once with
@@ -50,12 +50,17 @@ Two gaps remain (see [Not built yet](#not-built-yet)).
   shots in a list of saved sessions (each can be shared or deleted) and starts a
   new session with the same setup, calibration and aim. With a real camera the
   picture is the live frame; in Expo Go it is the simulated target.
+- **Lost video:** if the stream fails or no picture arrives for 5 seconds, the
+  live view shows "Video lost" and the app starts the same stream again, waiting
+  longer after each failure (up to 8 seconds). **Try now** skips the wait. Hits
+  are kept, and detection pauses until the picture is steady again, so it does
+  not count the gap as a hole. If the camera got a new address while it was
+  away, restart the connection from the splash screen.
 - **Biallistics:** the app publishes the shooting state through a read-only
   content provider; see [the interface](docs/biallistics-interface.md).
 
 ### Not built yet
 
-- A lost stream is not reconnected automatically.
 - When the camera or target moves too far, detection pauses, but the app does
   not yet offer realignment.
 

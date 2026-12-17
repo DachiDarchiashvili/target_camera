@@ -65,6 +65,11 @@ export function useDetection(
           }
         })
         .catch((e: unknown) => {
+          // Pictures went missing, so what was seen before cannot be trusted to match what comes next:
+          // drop half-confirmed spots and wait for steady frames again.
+          if (!stopped && detector.status === 'watching') {
+            detector = { ...detector, status: 'paused', candidates: [], steady: 0 };
+          }
           if (!stopped)
             setResult({
               status: last,

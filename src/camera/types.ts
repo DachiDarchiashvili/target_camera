@@ -3,6 +3,8 @@ import type { Warp } from '@/domain/calibration';
 import type { Grey } from '@/domain/grey';
 import type { Credentials } from '@/onvif/security';
 
+import type { Link } from './reconnect';
+
 export type StepId = 'saved' | 'discover' | 'login' | 'video';
 export type StepStatus = 'waiting' | 'working' | 'done' | 'failed';
 export type StepUpdate = {
@@ -29,6 +31,10 @@ export interface CameraSource {
    * Absent while the camera is simulated.
    */
   captureGray?: (warp: Warp) => Promise<Grey>;
+  /** Reports a playing video being lost and coming back by itself. Absent while the camera is simulated. */
+  onLink?: (listener: (link: Link) => void) => () => void;
+  /** Tries to bring a lost video back now. */
+  retryNow?: () => void;
   /** Runs the automatic connection steps. Returns a cancel function. */
   connect(on: (update: StepUpdate) => void, credentials?: Credentials): () => void;
   connectManual(details: ManualDetails, on: (update: StepUpdate) => void): () => void;

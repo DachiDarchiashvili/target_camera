@@ -36,6 +36,8 @@ class VideoStream(
   private val context: Context,
   cacheRoot: File,
   private val network: Network?,
+  /** Called once on the main thread when a stream that was playing stops sending pictures or fails. */
+  private val onLost: (String) -> Unit = {},
 ) {
   // Frames live in their own folder so they can be cleaned up without touching anything else.
   private val cacheDir = File(cacheRoot, "camera-frames").apply {
@@ -51,6 +53,9 @@ class VideoStream(
   private var reader: ImageReader? = null
   private var onStarted: ((Result<Pair<Int, Int>>) -> Unit)? = null
   private var started = false
+  private var released = false
+  private var lost = false
+  @Volatile private var lastFrameAt = 0L
   private var width = 0
   private var height = 0
 
@@ -115,7 +120,8 @@ class VideoStream(
       }
 
       override fun onPlayerError(error: PlaybackException) {
-        fail(error.message ?: "The video could not be played")
+        val message = error.message ?: "The video could not be played"
+        if (started) lose(message) else fail(message)
       }
     })
     exo.setMediaSource(factory.createMediaSource(MediaItem.fromUri(url)))
@@ -135,8 +141,10 @@ class VideoStream(
   private fun onImage(r: ImageReader) {
     val image = try { r.acquireLatestImage() } catch (_: IllegalStateException) { null } ?: return
     try {
+      lastFrameAt = android.os.SystemClock.elapsedRealtime()
       if (!started) {
         started = true
+        main.post { watchForStall() }
         val size = Pair(image.width, image.height)
         main.post { onStarted?.invoke(Result.success(size)); onStarted = null }
       }
@@ -291,6 +299,23 @@ class VideoStream(
     return out.toByteArray()
   }
 
+  /** Reports a stream that was playing and no longer is. Runs on the main thread, at most once. */
+  private fun lose(message: String) {
+    if (released || lost) return
+    lost = true
+    onLost(message)
+  }
+
+  /** Raises the alarm when pictures stop arriving without the player noticing, as when Wi-Fi drops. */
+  private fun watchForStall() {
+    if (released || lost) return
+    if (android.os.SystemClock.elapsedRealtime() - lastFrameAt > STALL_MS) {
+      lose("No picture has arrived for ${STALL_MS / 1000} seconds")
+      return
+    }
+    main.postDelayed({ watchForStall() }, STALL_CHECK_MS)
+  }
+
   private fun fail(message: String) {
     val callback = onStarted
     onStarted = null
@@ -299,6 +324,7 @@ class VideoStream(
 
   /** Stops playback and frees everything. Call on the main thread. */
   fun stop() {
+    released = true
     main.removeCallbacksAndMessages(null)
     player?.release()
     player = null
@@ -315,6 +341,8 @@ class VideoStream(
   private companion object {
     const val FIRST_FRAME_MS = 15000L
     const val CAPTURE_MS = 4000L
+    const val STALL_MS = 5000L
+    const val STALL_CHECK_MS = 1000L
     const val KEEP_FILES = 3
     const val MAX_GRAY_PIXELS = 400 * 400
   }

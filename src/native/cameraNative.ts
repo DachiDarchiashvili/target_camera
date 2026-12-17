@@ -25,6 +25,8 @@ type CameraNative = {
    */
   /** Saves the shooting snapshot (JSON text) where the Biallistics content provider can read it. */
   publishState(json: string): Promise<void>;
+  /** `onStreamLost` fires once when a playing stream stops sending pictures or fails. */
+  addListener(eventName: 'onStreamLost', listener: (event: { message: string }) => void): { remove(): void };
   captureGray(src: number[], dst: number[], outWidth: number, outHeight: number): Promise<Uint8Array>;
 };
 

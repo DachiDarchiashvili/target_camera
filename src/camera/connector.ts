@@ -4,6 +4,7 @@ import type { Credentials } from '@/onvif/security';
 
 import { withCredentials } from '@/onvif/stream';
 
+import { createReconnector, type Link } from './reconnect';
 import type { StepUpdate } from './types';
 
 export type ConnectInput =
@@ -25,6 +26,10 @@ export type Connector = {
   readonly stream: Stream | null;
   /** Size of the pictures the video delivers, once it plays. */
   readonly frameSize: { width: number; height: number } | null;
+  /** Reports when a playing video is lost and when it comes back by itself. Returns an unsubscribe function. */
+  watch(listener: (link: Link) => void): () => void;
+  /** Tries to bring a lost video back now. */
+  retryNow(): void;
 };
 
 type Deps = {
@@ -40,6 +45,10 @@ type Deps = {
     /** Resolves with the picture size once the first frame arrives. A size of 0 means unknown. */
     start: (url: string, expectedWidth: number, expectedHeight: number) => Promise<{ width: number; height: number }>;
     stop: () => void;
+    /** Called when a playing video stops arriving or fails. Returns an unsubscribe function. */
+    onLost?: (listener: (reason: string) => void) => () => void;
+    /** Waits before each try to bring a lost video back, in milliseconds. */
+    retryDelaysMs?: number[];
   };
 };
 
@@ -62,9 +71,28 @@ export function createConnector({ probe, env, video, saved, remember }: Deps): C
   let found: DiscoveredDevice | null = null;
   let stream: Stream | null = null;
   let frameSize: { width: number; height: number } | null = null;
+  /** What is playing, so it can be started again. */
+  let playing: { url: string; width: number; height: number } | null = null;
+  const listeners = new Set<(link: Link) => void>();
+
+  const reconnector = createReconnector({
+    delaysMs: video?.retryDelaysMs,
+    onChange: (link) => listeners.forEach((l) => l(link)),
+    attempt: async () => {
+      if (!video || !playing) throw new Error('There is no video to bring back');
+      const size = await video.start(playing.url, playing.width, playing.height);
+      frameSize = size;
+    },
+  });
+  video?.onLost?.((reason) => {
+    if (playing) reconnector.lost(reason);
+  });
 
   const run = (input: ConnectInput, on: (update: StepUpdate) => void) => {
     let cancelled = false;
+    // Starting over replaces whatever was playing.
+    reconnector.stop();
+    playing = null;
     const emit = (update: StepUpdate) => {
       if (!cancelled) on(update);
     };
@@ -81,12 +109,14 @@ export function createConnector({ probe, env, video, saved, remember }: Deps): C
       }
       emit({ id: 'video', status: 'working', detail: 'Waiting for the first frames…' });
       try {
-        const size = await video.start(withCredentials(found.uri, credentials), width, height);
+        const url = withCredentials(found.uri, credentials);
+        const size = await video.start(url, width, height);
         if (cancelled) {
           video.stop();
           return;
         }
         frameSize = size;
+        playing = { url, width, height };
         emit({ id: 'video', status: 'done', detail: `Video is playing: ${size.width}×${size.height}${known}` });
       } catch (error) {
         if (cancelled) return;
@@ -249,5 +279,12 @@ export function createConnector({ probe, env, video, saved, remember }: Deps): C
     get frameSize() {
       return frameSize;
     },
+    watch(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    retryNow: () => reconnector.retryNow(),
   };
 }

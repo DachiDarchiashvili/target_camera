@@ -19,6 +19,7 @@ import { describeCorrection } from '@/domain/sightText';
 import { warpFor } from '@/domain/calibration';
 import { useCapture } from '@/hooks/useCapture';
 import { useDetection } from '@/hooks/useDetection';
+import { useLink } from '@/hooks/useLink';
 import { useAppStore } from '@/store/AppStore';
 
 const DETECTION_TEXT = {
@@ -39,6 +40,7 @@ export default function LiveScreen() {
   const [selected, setSelected] = useState<number | null>(null);
   const [mode, setMode] = useState<'add' | 'move' | 'aim' | null>(null);
   const [asking, setAsking] = useState(false);
+  const link = useLink(camera);
 
   const { setup, calibration, log, perGroup, aims, click, lastGroupOnly } = state;
   // A real camera: the target cut out of the picture and straightened, refreshed about twice a second.
@@ -113,7 +115,7 @@ export default function LiveScreen() {
             <Text accessibilityRole="header" style={styles.title}>
               {setup.distanceM} m · {caliberName(setup.caliberId, setup.customMm)}
             </Text>
-            <Text style={styles.status}>{camera.capture ? `● Live video · ${DETECTION_TEXT[detection.status]}` : '● Simulated'}</Text>
+            <Text style={styles.status}>{!camera.capture ? '● Simulated' : link.state === 'reconnecting' ? '● Video lost' : `● Live video · ${DETECTION_TEXT[detection.status]}`}</Text>
           </View>
           <Pressable accessibilityRole="button" android_ripple={{ color: Colors.borderStrong }} onPress={() => router.push({ pathname: '/sessions', params: photo.uri ? { photo: photo.uri } : {} })} style={styles.link}>
             <Text style={styles.linkText}>Sessions</Text>
@@ -170,6 +172,13 @@ export default function LiveScreen() {
           <View style={{ transform: [{ translateX: INSET / 2 - hit.x * view.scale * ZOOM }, { translateY: INSET / 2 - hit.y * view.scale * ZOOM }] }}>
             <TargetView calibration={calibration} scene={camera.scene} maxSize={maxSize * ZOOM} hits={shown.hits} firstNumber={shown.firstNumber} selectedId={selected} photo={photo.uri} />
           </View>
+        </View>
+      )}
+      {link.state === 'reconnecting' && (
+        <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.lost}>
+          <Text style={styles.lostTitle}>Video lost. Reconnecting (try {link.attempt})…</Text>
+          <Text style={styles.small}>{link.detail}. Your hits are kept and detection resumes by itself.</Text>
+          <Button label="Try now" onPress={() => camera.retryNow?.()} />
         </View>
       )}
       <View style={styles.hintRow}>
@@ -269,6 +278,15 @@ const styles = StyleSheet.create({
   },
   left: { left: 28 },
   right: { right: 28 },
+  lost: {
+    gap: 6,
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.fail,
+    backgroundColor: Colors.failSurface,
+  },
+  lostTitle: { color: Colors.fail, fontFamily: Fonts.semibold, fontSize: 14 },
   hintRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   check: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   box: {

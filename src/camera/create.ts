@@ -35,6 +35,10 @@ export function createCamera(
       stop: () => {
         native.stopStream().catch(() => {});
       },
+      onLost: (listener) => {
+        const subscription = native.addListener('onStreamLost', (event) => listener(event.message));
+        return () => subscription.remove();
+      },
     },
   });
 
@@ -50,6 +54,8 @@ export function createCamera(
         { kind: 'manual', address, credentials: username ? { username, password } : null },
         on,
       ),
+    onLink: connector.watch,
+    retryNow: connector.retryNow,
     captureGray: async (warp: Warp) => {
       const bytes = await native.captureGray(warp.src, warp.dst, warp.outWidth, warp.outHeight);
       const data = new Uint8Array(bytes);

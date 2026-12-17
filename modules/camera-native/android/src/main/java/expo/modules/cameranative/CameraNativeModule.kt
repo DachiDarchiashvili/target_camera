@@ -18,6 +18,9 @@ class CameraNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CameraNative")
 
+    // Sent once when a playing stream stops sending pictures or fails, so the app can reconnect.
+    Events("onStreamLost")
+
     // Runs off the main thread. Returns every reply heard until the time is up.
     AsyncFunction("probeOnvif") { message: String, timeoutMs: Int ->
       probe(message, timeoutMs)
@@ -31,7 +34,11 @@ class CameraNativeModule : Module() {
         return@AsyncFunction
       }
       stream?.stop()
-      val next = VideoStream(context.applicationContext, appContext.cacheDirectory, wifiNetwork(context))
+      lateinit var next: VideoStream
+      next = VideoStream(context.applicationContext, appContext.cacheDirectory, wifiNetwork(context)) { message ->
+        // A stream that was already replaced must not announce its end.
+        if (stream === next) sendEvent("onStreamLost", mapOf("message" to message))
+      }
       stream = next
       next.start(url, expectedWidth, expectedHeight) { result ->
         result.fold(
