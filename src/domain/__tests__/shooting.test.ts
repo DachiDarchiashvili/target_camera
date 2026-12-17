@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+
+import { bulletMm } from '@/domain/calibers';
+import { groupHits, moa, sightGroup } from '@/domain/grouping';
+import { addHit, deleteHit, emptyLog, moveHit, pickHit, reorderHit, undo } from '@/domain/hits';
+import { parsePositive } from '@/domain/input';
+import { bestMoa, EXAMPLE_SESSIONS, shotCount } from '@/domain/session';
+import { sightCorrection, type ClickUnit } from '@/domain/sight';
+
+const three = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 20 }].reduce(addHit, emptyLog);
+
+describe('number input', () => {
+  it.each([['40,5', 40.5], ['200', 200], [' 7 ', 7]])('reads %s', (text, n) => {
+    expect(parsePositive(text)).toBe(n);
+  });
+
+  it.each(['', '0', '-3', 'abc', '4,0,1', 'Infinity'])('rejects %j', (text) => {
+    expect(parsePositive(text)).toBeNull();
+  });
+});
+
+describe('calibers', () => {
+  it('resolves bullet diameters', () => {
+    expect(bulletMm('6.5cm', null)).toBe(6.7);
+    expect(bulletMm('custom', 7.2)).toBe(7.2);
+    expect(bulletMm('custom', null)).toBeNull();
+  });
+});
+
+describe('hit log', () => {
+  it('reorders, moves and deletes with undo', () => {
+    const [a, b] = three.hits;
+    expect(reorderHit(three, b.id, -1).hits[0].id).toBe(b.id);
+    expect(reorderHit(three, a.id, -1)).toBe(three);
+    expect(moveHit(three, a.id, { x: 5, y: 6 }).hits[0]).toEqual({ id: a.id, x: 5, y: 6 });
+    const cut = deleteHit(three, a.id);
+    expect(cut.hits).toHaveLength(2);
+    expect(undo(cut).hits).toEqual(three.hits);
+    expect(undo(emptyLog)).toBe(emptyLog);
+  });
+
+  it('never reuses ids', () => {
+    const cut = deleteHit(three, three.hits[2].id);
+    expect(addHit(cut, { x: 1, y: 1 }).hits.at(-1)!.id).toBeGreaterThan(three.hits[2].id);
+  });
+
+  it('cycles between overlapping hits', () => {
+    const hits = [{ id: 1, x: 50, y: 50 }, { id: 2, x: 51, y: 50 }];
+    const first = pickHit(hits, { x: 50, y: 50 }, 22, null);
+    const second = pickHit(hits, { x: 50, y: 50 }, 22, first);
+    expect(second).not.toBe(first);
+    expect(pickHit(hits, { x: 50, y: 50 }, 22, second)).toBe(first);
+    expect(pickHit(hits, { x: 200, y: 200 }, 22, null)).toBeNull();
+  });
+});
+
+describe('groups', () => {
+  it('groups in firing order', () => {
+    const g = groupHits(three.hits, 2, 200);
+    expect(g.map((x) => x.hits.length)).toEqual([2, 1]);
+    expect(g[0].sizeMm).toBe(10);
+    expect(g[0].centre).toEqual({ x: 5, y: 0 });
+    expect(g[1].moa).toBeNull();
+    expect(moa(58.18, 200)).toBeCloseTo(1, 3);
+  });
+
+  it('corrects from the newest full group, else the newest group', () => {
+    expect(sightGroup(groupHits(three.hits, 2, 200), 2)!.number).toBe(1);
+    expect(sightGroup(groupHits(three.hits, 5, 200), 5)!.number).toBe(1);
+    expect(sightGroup([], 5)).toBeUndefined();
+  });
+});
+
+describe('sight correction', () => {
+  const at = (unit: ClickUnit) =>
+    sightCorrection({ x: 244, y: 264 }, { x: 200, y: 200 }, 200, unit);
+
+  it('gives clicks towards the aim point', () => {
+    expect(at('moa').windage).toEqual({ clicks: 3, direction: 'LEFT' });
+    expect(at('moa').elevation).toEqual({ clicks: 4, direction: 'UP' });
+    expect(at('mrad').windage.clicks).toBe(2);
+    expect(at('mrad').elevation.clicks).toBe(3);
+  });
+
+  it('flips the directions for a high left group', () => {
+    const c = sightCorrection({ x: 100, y: 100 }, { x: 200, y: 200 }, 200, 'moa');
+    expect(c.windage.direction).toBe('RIGHT');
+    expect(c.elevation.direction).toBe('DOWN');
+  });
+});
+
+describe('sessions', () => {
+  it('has the three example sessions from the design', () => {
+    expect(EXAMPLE_SESSIONS.map(shotCount)).toEqual([7, 20, 15]);
+    expect(EXAMPLE_SESSIONS.every((s) => s.example)).toBe(true);
+  });
+
+  it('takes the best group across strings', () => {
+    const target = { width: 400, height: 400 };
+    const session = {
+      ...EXAMPLE_SESSIONS[0],
+      distanceM: 200,
+      strings: [
+        { target, hits: three.hits },
+        { target, hits: [{ id: 1, x: 0, y: 0 }, { id: 2, x: 4, y: 0 }] },
+      ],
+    };
+    expect(bestMoa(session, 5)).toBeCloseTo(moa(4, 200), 6);
+    expect(bestMoa({ ...session, strings: [] }, 5)).toBeNull();
+  });
+});
