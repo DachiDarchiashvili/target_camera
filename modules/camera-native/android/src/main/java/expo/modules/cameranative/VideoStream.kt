@@ -22,7 +22,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.rtsp.RtspMediaSource
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -76,7 +78,12 @@ class VideoStream(
       .setTimeoutMs(8000)
     network?.let { factory.setSocketFactory(it.socketFactory) }
 
-    val exo = ExoPlayer.Builder(context).build()
+    // The Android emulator's own decoder ("goldfish") fails on real camera streams, so try the others first.
+    // Real phones have no decoder with that name, so nothing changes there.
+    val selector = MediaCodecSelector { mime, secure, tunneling ->
+      MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling).sortedBy { it.name.startsWith("c2.goldfish") }
+    }
+    val exo = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setMediaCodecSelector(selector)).build()
     player = exo
     exo.addListener(object : Player.Listener {
       override fun onTracksChanged(tracks: Tracks) {
