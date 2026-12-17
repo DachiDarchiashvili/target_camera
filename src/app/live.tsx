@@ -74,7 +74,7 @@ export default function LiveScreen() {
             <Text accessibilityRole="header" style={styles.title}>
               {setup.distanceM} m · {caliberName(setup.caliberId, setup.customMm)}
             </Text>
-            <Text style={styles.status}>● Simulated</Text>
+            <Text style={styles.status}>{camera.capture ? '● Live video · hits simulated' : '● Simulated'}</Text>
           </View>
           <Pressable accessibilityRole="button" android_ripple={{ color: Colors.borderStrong }} onPress={() => router.push('/sessions')} style={styles.link}>
             <Text style={styles.linkText}>Sessions</Text>

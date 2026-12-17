@@ -9,9 +9,10 @@ import { Screen } from '@/components/Screen';
 import { TargetView } from '@/components/TargetView';
 import { Colors, Fonts } from '@/constants/theme';
 import { bulletMm } from '@/domain/calibers';
-import { MIN_PIXELS_PER_HOLE, pixelsPerHole, type Calibration, type Shape } from '@/domain/calibration';
+import { MIN_PIXELS_PER_HOLE, pixelsPerHole, warpFor, type Calibration, type Shape } from '@/domain/calibration';
 import type { Quad } from '@/domain/geometry';
 import { parsePositive } from '@/domain/input';
+import { useCapture } from '@/hooks/useCapture';
 import { useAppStore } from '@/store/AppStore';
 
 export default function SizeScreen() {
@@ -23,6 +24,19 @@ export default function SizeScreen() {
   const [heightText, setHeightText] = useState(last ? String(last.heightCm) : '');
 
   const { setup } = state;
+  // The live preview asks the camera for the cut-out target, so it needs the size before the checks below.
+  const previewWidth = parsePositive(widthText);
+  const previewHeight = params.shape === 'square' ? previewWidth : parsePositive(heightText);
+  const previewWarp =
+    params.shape && params.handles && previewWidth && previewHeight
+      ? warpFor({
+          shape: params.shape,
+          handles: JSON.parse(params.handles) as Quad,
+          widthCm: previewWidth,
+          heightCm: previewHeight,
+        }, 600)
+      : undefined;
+  const photo = useCapture(camera, previewWarp, 1000);
   if (!setup || !params.shape || !params.handles) return <Redirect href="/" />;
 
   const shape = params.shape;
@@ -57,7 +71,7 @@ export default function SizeScreen() {
     <Screen
       header={<ProgressHeader step={2} />}
       title="Real size"
-      subtitle="Simulated camera. Measure the outlined area and enter it."
+      subtitle={`${camera.capture ? 'Live camera.' : 'Simulated camera.'} Measure the outlined area and enter it.`}
       footer={
         <View style={styles.row}>
           <Button flex={1} label="Adjust shape" onPress={() => router.back()} />
@@ -82,7 +96,7 @@ export default function SizeScreen() {
         <>
           <View style={styles.preview}>
             <Text style={styles.caption}>Corrected preview</Text>
-            <TargetView calibration={calibration} scene={camera.scene} maxSize={Math.min(window.width - 90, 360)} />
+            <TargetView calibration={calibration} scene={camera.scene} maxSize={Math.min(window.width - 90, 360)} photo={photo.uri} />
           </View>
           <Text style={[styles.notice, !sharp && styles.warning]}>
             {sharp

@@ -125,7 +125,7 @@ export default function StartScreen() {
         <Text style={styles.introText}>
           Getting your camera ready. Keep it powered and on the same Wi-Fi.
         </Text>
-        <Text style={styles.simulated}>Simulated camera</Text>
+        <Text style={styles.simulated}>{camera.capture ? 'Live camera' : 'Simulated camera'}</Text>
       </View>
 
       {STEP_IDS.map((id) => (
