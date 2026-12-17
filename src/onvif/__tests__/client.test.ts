@@ -41,17 +41,17 @@ function fakeCamera(replies: Partial<Record<string, string | { status: number; t
 const login = { username: 'admin', password: 'secret' };
 
 describe('connectOnvif', () => {
-  it('finds the biggest H.264 stream without a login when the camera allows it', async () => {
+  it('finds the biggest stream without a login when the camera allows it', async () => {
     const { env, calls } = fakeCamera();
     const stream = await connectOnvif(env, DEVICE, null);
     expect(stream).toEqual({
       uri: URI,
       mediaUrl: MEDIA,
-      profile: { token: 'sub', name: 'SubStream', encoding: 'H264', width: 640, height: 360 },
+      profile: { token: 'main', name: 'MainStream', encoding: 'H265', width: 2560, height: 1440 },
     });
     expect(calls.map((c) => c.url)).toEqual([DEVICE, DEVICE, MEDIA, MEDIA]);
     expect(calls.some((c) => c.body.includes('Security'))).toBe(false);
-    expect(calls[3].body).toContain('<trt:ProfileToken>sub</trt:ProfileToken>');
+    expect(calls[3].body).toContain('<trt:ProfileToken>main</trt:ProfileToken>');
   });
 
   it('signs requests with the camera clock, not the phone clock', async () => {
@@ -129,13 +129,6 @@ describe('connectOnvif', () => {
     const { env, calls } = fakeCamera({ capabilities: fx.capabilities('http://192.168.1.64/onvif/media_service') });
     await connectOnvif(env, SECURE, null);
     expect(calls[2].url).toBe('https://192.168.1.64/onvif/media_service');
-  });
-
-  it('takes the biggest stream when none is H.264', async () => {
-    const only265 = fx.profiles.replace('<tt:Encoding>H264</tt:Encoding>', '<tt:Encoding>H265</tt:Encoding>');
-    const { env } = fakeCamera({ profiles: only265 });
-    const stream = await connectOnvif(env, DEVICE, null);
-    expect(stream.profile).toMatchObject({ token: 'main', encoding: 'H265' });
   });
 
   it('fails clearly when there is no video profile', async () => {

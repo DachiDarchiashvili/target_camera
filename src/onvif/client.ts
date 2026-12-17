@@ -97,11 +97,8 @@ export async function connectOnvif(
   const mediaUrl = media ?? serviceUrl.replace(/\/[^/]*$/, '/media_service');
 
   const profiles = parseProfiles(await call(mediaUrl, getProfiles));
-  // The largest picture the phone can play: H.264 first, since the player cannot read this camera's H.265.
-  const playable = profiles.filter((p) => p.encoding.toUpperCase() === 'H264');
-  const profile = (playable.length > 0 ? playable : profiles).sort(
-    (a, b) => b.width * b.height - a.width * a.height,
-  )[0];
+  // The main stream is the largest picture.
+  const profile = profiles.sort((a, b) => b.width * b.height - a.width * a.height)[0];
   if (!profile) throw new OnvifError('protocol', 'The camera lists no video stream');
 
   const advertisedUri = parseStreamUri(await call(mediaUrl, getStreamUri(profile.token)));
