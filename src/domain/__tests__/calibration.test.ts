@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  frameToTarget,
+  moveHandle,
+  pixelsPerHole,
+  targetPoints,
+  type Calibration,
+} from '@/domain/calibration';
+import { applyHomography, invert, type Quad } from '@/domain/geometry';
+
+const sq: Quad = [{ x: 100, y: 100 }, { x: 1100, y: 100 }, { x: 1100, y: 1100 }, { x: 100, y: 1100 }];
+const cal: Calibration = { shape: 'square', handles: sq, widthCm: 40, heightCm: 40 };
+const frame = { width: 2560, height: 2780 };
+
+describe('calibration', () => {
+  it('maps skewed corners to the true rectangle', () => {
+    const handles: Quad = [{ x: 82, y: 66 }, { x: 276, y: 44 }, { x: 294, y: 272 }, { x: 62, y: 236 }];
+    const h = frameToTarget({ shape: 'rectangle', handles, widthCm: 30, heightCm: 40 });
+    targetPoints('rectangle', 300, 400).forEach((want, i) => {
+      const got = applyHomography(h, handles[i]);
+      expect(got.x).toBeCloseTo(want.x, 6);
+      expect(got.y).toBeCloseTo(want.y, 6);
+    });
+    const back = applyHomography(invert(h), applyHomography(h, { x: 150, y: 150 }));
+    expect(back.x).toBeCloseTo(150, 6);
+  });
+
+  it('places circle handles on the edge midpoints', () => {
+    expect(targetPoints('circle', 200, 200)).toEqual([
+      { x: 100, y: 0 }, { x: 200, y: 100 }, { x: 100, y: 200 }, { x: 0, y: 100 },
+    ]);
+  });
+
+  it('refuses crossed, collinear or mirrored handles', () => {
+    expect(moveHandle(sq, 0, { x: 1200, y: 1200 }, frame)).toBe(sq);
+    expect(moveHandle(sq, 0, { x: 600, y: 600 }, frame)).toBe(sq);
+    const mirrored: Quad = [sq[1], sq[0], sq[3], sq[2]];
+    expect(moveHandle(mirrored, 0, mirrored[0], frame)).toBe(mirrored);
+  });
+
+  it('clamps a handle to the frame', () => {
+    expect(moveHandle(sq, 0, { x: -50, y: 90 }, frame)[0]).toEqual({ x: 0, y: 90 });
+  });
+
+  it('measures hole size in pixels', () => {
+    expect(pixelsPerHole(cal, 6.7)).toBeCloseTo(16.75, 2);
+  });
+});
