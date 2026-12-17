@@ -10,7 +10,7 @@ See [the requirements](docs/requirements.md) for what the app is meant to do.
 
 Camera discovery, login, video, calibration, hit detection, groups, sight
 correction, saved sessions with image sharing and the Biallistics hand-off are real in the development build.
-Every feature in the first-version requirements is built.
+The first-version features are all built. Most are untested on a real phone and with live shooting.
 
 - **Development build (real camera):** discovery and video need native code,
   which Expo Go does not have. Build once with
