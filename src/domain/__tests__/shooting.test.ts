@@ -5,12 +5,20 @@ import { groupHits, moa, sightGroup } from '@/domain/grouping';
 import { addHit, deleteHit, emptyLog, moveHit, pickHit, reorderHit, undo } from '@/domain/hits';
 import { parsePositive } from '@/domain/input';
 import { bestMoa, EXAMPLE_SESSIONS, shotCount } from '@/domain/session';
-import { sightCorrection, type ClickUnit } from '@/domain/sight';
+import { sightCorrection, type ClickValue } from '@/domain/sight';
 
-const three = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 20 }].reduce(addHit, emptyLog);
+const three = [
+  { x: 0, y: 0 },
+  { x: 10, y: 0 },
+  { x: 0, y: 20 },
+].reduce(addHit, emptyLog);
 
 describe('number input', () => {
-  it.each([['40,5', 40.5], ['200', 200], [' 7 ', 7]])('reads %s', (text, n) => {
+  it.each([
+    ['40,5', 40.5],
+    ['200', 200],
+    [' 7 ', 7],
+  ])('reads %s', (text, n) => {
     expect(parsePositive(text)).toBe(n);
   });
 
@@ -45,7 +53,10 @@ describe('hit log', () => {
   });
 
   it('cycles between overlapping hits', () => {
-    const hits = [{ id: 1, x: 50, y: 50 }, { id: 2, x: 51, y: 50 }];
+    const hits = [
+      { id: 1, x: 50, y: 50 },
+      { id: 2, x: 51, y: 50 },
+    ];
     const first = pickHit(hits, { x: 50, y: 50 }, 22, null);
     const second = pickHit(hits, { x: 50, y: 50 }, 22, first);
     expect(second).not.toBe(first);
@@ -72,18 +83,20 @@ describe('groups', () => {
 });
 
 describe('sight correction', () => {
-  const at = (unit: ClickUnit) =>
-    sightCorrection({ x: 244, y: 264 }, { x: 200, y: 200 }, 200, unit);
+  const MOA: ClickValue = { unit: 'moa', value: 0.25 };
+  const MRAD: ClickValue = { unit: 'mrad', value: 0.1 };
+  const at = (click: ClickValue) =>
+    sightCorrection({ x: 244, y: 264 }, { x: 200, y: 200 }, 200, click);
 
   it('gives clicks towards the aim point', () => {
-    expect(at('moa').windage).toEqual({ clicks: 3, direction: 'LEFT' });
-    expect(at('moa').elevation).toEqual({ clicks: 4, direction: 'UP' });
-    expect(at('mrad').windage.clicks).toBe(2);
-    expect(at('mrad').elevation.clicks).toBe(3);
+    expect(at(MOA).windage).toEqual({ clicks: 3, direction: 'LEFT' });
+    expect(at(MOA).elevation).toEqual({ clicks: 4, direction: 'UP' });
+    expect(at(MRAD).windage.clicks).toBe(2);
+    expect(at(MRAD).elevation.clicks).toBe(3);
   });
 
   it('flips the directions for a high left group', () => {
-    const c = sightCorrection({ x: 100, y: 100 }, { x: 200, y: 200 }, 200, 'moa');
+    const c = sightCorrection({ x: 100, y: 100 }, { x: 200, y: 200 }, 200, MOA);
     expect(c.windage.direction).toBe('RIGHT');
     expect(c.elevation.direction).toBe('DOWN');
   });
@@ -102,7 +115,13 @@ describe('sessions', () => {
       distanceM: 200,
       strings: [
         { target, hits: three.hits },
-        { target, hits: [{ id: 1, x: 0, y: 0 }, { id: 2, x: 4, y: 0 }] },
+        {
+          target,
+          hits: [
+            { id: 1, x: 0, y: 0 },
+            { id: 2, x: 4, y: 0 },
+          ],
+        },
       ],
     };
     expect(bestMoa(session, 5)).toBeCloseTo(moa(4, 200), 6);
