@@ -18,5 +18,11 @@ dependencies {
   // RTSP playback. The player hands decoded pictures to an ImageReader, and frames are only
   // converted to JPEG when the app asks for one.
   implementation "androidx.media3:media3-exoplayer:1.8.0"
-  implementation "androidx.media3:media3-exoplayer-rtsp:1.8.0"
+  // The RTSP part of media3 is copied into src/main/java/androidx/media3/exoplayer/rtsp (Apache 2.0),
+  // with one change for cameras that put a start code inside their H.265 parameter sets.
+  implementation "androidx.media3:media3-datasource:1.8.0"
+  implementation "androidx.media3:media3-extractor:1.8.0"
+  implementation "androidx.media3:media3-container:1.8.0"
+  compileOnly "org.checkerframework:checker-qual:3.49.0"
+  compileOnly "com.google.errorprone:error_prone_annotations:2.36.0"
 }
