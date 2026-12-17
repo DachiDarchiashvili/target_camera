@@ -23,6 +23,8 @@ type CameraNative = {
    * The next frame as raw 8-bit grey, `outWidth × outHeight` bytes row by row. Same warp rules as
    * `captureFrame`; with no warp the whole frame is scaled to the output size.
    */
+  /** Saves the shooting snapshot (JSON text) where the Biallistics content provider can read it. */
+  publishState(json: string): Promise<void>;
   captureGray(src: number[], dst: number[], outWidth: number, outHeight: number): Promise<Uint8Array>;
 };
 

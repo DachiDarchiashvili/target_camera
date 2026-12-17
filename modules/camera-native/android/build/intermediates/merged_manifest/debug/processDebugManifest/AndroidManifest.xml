@@ -8,4 +8,14 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <application>
+
+        <!-- Biallistics reads the shooting state here; StateProvider checks who is asking. -->
+        <provider
+            android:name="expo.modules.cameranative.StateProvider"
+            android:authorities="${applicationId}.state"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+    </application>
+
 </manifest>

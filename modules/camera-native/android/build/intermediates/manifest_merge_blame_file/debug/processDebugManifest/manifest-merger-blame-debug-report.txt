@@ -16,4 +16,20 @@
 9-->/home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:5:3-77
 9-->/home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:5:20-74
 10
-11</manifest>
+11    <application>
+11-->/home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:7:3-14:17
+12
+13        <!-- Biallistics reads the shooting state here; StateProvider checks who is asking. -->
+14        <provider
+14-->/home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:9:5-13:45
+15            android:name="expo.modules.cameranative.StateProvider"
+15-->/home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:10:7-61
+16            android:authorities="${applicationId}.state"
+16-->/home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:11:7-51
+17            android:exported="true"
+17-->/home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:12:7-30
+18            android:grantUriPermissions="false" />
+18-->/home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:13:7-42
+19    </application>
+20
+21</manifest>

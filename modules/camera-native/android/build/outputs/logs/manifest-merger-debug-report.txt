@@ -1,7 +1,7 @@
 -- Merging decision tree log ---
 manifest
-ADDED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:1:1-6:12
-INJECTED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:1:1-6:12
+ADDED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:1:1-15:12
+INJECTED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:1:1-15:12
 	package
 		INJECTED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml
 	xmlns:android
@@ -18,6 +18,18 @@ uses-permission#android.permission.ACCESS_NETWORK_STATE
 ADDED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:5:3-77
 	android:name
 		ADDED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:5:20-74
+application
+ADDED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:7:3-14:17
+provider#expo.modules.cameranative.StateProvider
+ADDED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:9:5-13:45
+	android:grantUriPermissions
+		ADDED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:13:7-42
+	android:authorities
+		ADDED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:11:7-51
+	android:exported
+		ADDED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:12:7-30
+	android:name
+		ADDED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml:10:7-61
 uses-sdk
 INJECTED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from /home/dachi/work/target_camera/modules/camera-native/android/src/main/AndroidManifest.xml

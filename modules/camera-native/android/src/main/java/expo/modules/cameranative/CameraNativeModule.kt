@@ -87,6 +87,12 @@ class CameraNativeModule : Module() {
       }
     }
 
+    // Saves the shooting snapshot for the content provider Biallistics reads.
+    AsyncFunction("publishState") { json: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("The app is not ready yet")
+      StateStore.write(context.applicationContext, json)
+    }
+
     OnDestroy {
       stream?.stop()
       stream = null
