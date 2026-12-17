@@ -13,6 +13,8 @@ import { caliberName } from '@/domain/calibers';
 import type { Point } from '@/domain/geometry';
 import { groupHits } from '@/domain/grouping';
 import { pickHit } from '@/domain/hits';
+import { warpFor } from '@/domain/calibration';
+import { useCapture } from '@/hooks/useCapture';
 import { useAppStore } from '@/store/AppStore';
 
 const HIT_RADIUS = 22;
@@ -28,6 +30,8 @@ export default function LiveScreen() {
   const [asking, setAsking] = useState(false);
 
   const { setup, calibration, log, perGroup } = state;
+  // A real camera: the target cut out of the picture and straightened, refreshed about twice a second.
+  const photo = useCapture(camera, calibration ? warpFor(calibration) : undefined, 600);
   if (!setup || !calibration) return <Redirect href="/" />;
 
   const maxSize = Math.min(window.width - 32, 480, window.height * 0.45);
@@ -110,12 +114,12 @@ export default function LiveScreen() {
       }
     >
       <TouchSurface width={view.width} height={view.height} label="Corrected target with numbered hits" onTap={tap}>
-        <TargetView calibration={calibration} scene={camera.scene} maxSize={maxSize} hits={hits} selectedId={selected} />
+        <TargetView calibration={calibration} scene={camera.scene} maxSize={maxSize} hits={hits} selectedId={selected} photo={photo.uri} />
       </TouchSurface>
       {hit && (
         <View pointerEvents="none" style={[styles.inset, hit.x * view.scale < INSET + 40 && hit.y * view.scale < INSET + 40 ? styles.right : styles.left]}>
           <View style={{ transform: [{ translateX: INSET / 2 - hit.x * view.scale * ZOOM }, { translateY: INSET / 2 - hit.y * view.scale * ZOOM }] }}>
-            <TargetView calibration={calibration} scene={camera.scene} maxSize={maxSize * ZOOM} hits={hits} selectedId={selected} />
+            <TargetView calibration={calibration} scene={camera.scene} maxSize={maxSize * ZOOM} hits={hits} selectedId={selected} photo={photo.uri} />
           </View>
         </View>
       )}

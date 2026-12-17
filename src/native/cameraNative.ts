@@ -3,6 +3,22 @@ import { requireOptionalNativeModule } from 'expo';
 type CameraNative = {
   /** Sends `message` to the ONVIF discovery group and returns every reply heard within `timeoutMs`. */
   probeOnvif(message: string, timeoutMs: number): Promise<string[]>;
+  /**
+   * Plays an RTSP stream and resolves when the first frame arrives. Sizes of 0 mean unknown.
+   * Starting a stream stops any earlier one.
+   */
+  startStream(url: string, expectedWidth: number, expectedHeight: number): Promise<{ width: number; height: number }>;
+  stopStream(): Promise<void>;
+  /**
+   * Saves the next frame as a JPEG. With `src`, `dst` (8 numbers each: four points) and an output size,
+   * the picture is warped so `src` lands on `dst`. Empty lists and size 0 mean the whole frame.
+   */
+  captureFrame(
+    src: number[],
+    dst: number[],
+    outWidth: number,
+    outHeight: number,
+  ): Promise<{ uri: string; width: number; height: number }>;
 };
 
 /** Null where the native module is not built in, such as Expo Go. */

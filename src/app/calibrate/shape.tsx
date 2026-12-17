@@ -1,6 +1,6 @@
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Circle, G, Path, Polygon } from 'react-native-svg';
 
 import { ringPoints } from '@/camera/scene';
@@ -12,8 +12,9 @@ import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { TouchSurface } from '@/components/TouchSurface';
 import { Colors } from '@/constants/theme';
-import { moveHandle, targetPoints, type Shape } from '@/domain/calibration';
+import { defaultHandles, moveHandle, targetPoints, type Shape } from '@/domain/calibration';
 import { applyHomography, distance, homographyFrom, type Point, type Quad } from '@/domain/geometry';
+import { useCapture } from '@/hooks/useCapture';
 import { useAppStore } from '@/store/AppStore';
 
 const SHAPES: { value: Shape; label: string }[] = [
@@ -39,8 +40,12 @@ export default function ShapeScreen() {
   const { state, camera } = useAppStore();
   const window = useWindowDimensions();
   const [shape, setShape] = useState<Shape>(state.calibration?.shape ?? 'square');
-  const [handles, setHandles] = useState<Quad>(state.calibration?.handles ?? defaults(shape));
+  const real = camera.capture !== undefined;
+  // A real frame has its own size, so the first handles are laid out on it; the simulated ones use the design's.
+  const startHandles = (next: Shape) => (real ? defaultHandles(next, camera.frame) : defaults(next));
+  const [handles, setHandles] = useState<Quad>(state.calibration?.handles ?? startHandles(shape));
   const [drag, setDrag] = useState<number | null>(null);
+  const photo = useCapture(camera);
 
   if (!state.setup) return <Redirect href="/" />;
 
@@ -54,7 +59,7 @@ export default function ShapeScreen() {
   const pickShape = (next: Shape) => {
     setShape(next);
     // Square and rectangle share corner handles, so switching between them keeps the work.
-    if ((next === 'circle') !== (shape === 'circle')) setHandles(defaults(next));
+    if ((next === 'circle') !== (shape === 'circle')) setHandles(startHandles(next));
   };
   const grab = (p: Point) => {
     const touch = toFrame(p);
@@ -93,12 +98,12 @@ export default function ShapeScreen() {
       // A native ScrollView would otherwise take over a vertical handle drag.
       scrollEnabled={drag === null}
       title="Match the target"
-      subtitle={`Simulated camera. ${shape === 'circle'
+      subtitle={`${real ? 'Live camera.' : 'Simulated camera.'} ${shape === 'circle'
         ? 'Drag the handles onto the top, right, bottom and left edges.'
         : 'Pick a shape, then drag each handle onto a corner.'}`}
       footer={
         <View style={styles.row}>
-          <Button flex={1} label="Retake frame" onPress={() => setHandles(defaults(shape))} />
+          <Button flex={1} label="Retake frame" onPress={() => { photo.retake(); setHandles(startHandles(shape)); }} />
           <Button
             flex={2}
             variant="primary"
@@ -112,6 +117,7 @@ export default function ShapeScreen() {
       }
     >
       <Segmented options={SHAPES} value={shape} onChange={pickShape} />
+      {photo.error && <Text style={styles.error}>{photo.error}</Text>}
       <View style={{ width, alignSelf: 'center' }}>
         <TouchSurface
           width={width}
@@ -121,7 +127,7 @@ export default function ShapeScreen() {
           onMove={dragTo}
           onEnd={() => setDrag(null)}
         >
-          <FrameView scene={scene} frame={frame} width={width} height={height}>{overlay}</FrameView>
+          <FrameView scene={scene} frame={frame} width={width} height={height} photo={photo.uri}>{overlay}</FrameView>
         </TouchSurface>
         {held && (
           // Moves to the other side when the finger is near the top left.
@@ -131,6 +137,7 @@ export default function ShapeScreen() {
               frame={frame}
               width={LOUPE}
               height={LOUPE}
+              photo={photo.uri}
               viewBox={`${held.x - loupeSide / 2} ${held.y - loupeSide / 2} ${loupeSide} ${loupeSide}`}
             >
               <Path
@@ -147,6 +154,7 @@ export default function ShapeScreen() {
 }
 
 const styles = StyleSheet.create({
+  error: { color: Colors.accent, fontSize: 14 },
   row: { flexDirection: 'row', gap: 10 },
   loupe: {
     position: 'absolute',

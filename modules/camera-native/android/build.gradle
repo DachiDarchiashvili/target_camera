@@ -13,3 +13,10 @@ android {
     versionName "1.0.0"
   }
 }
+
+dependencies {
+  // RTSP playback. The player hands decoded pictures to an ImageReader, and frames are only
+  // converted to JPEG when the app asks for one.
+  implementation "androidx.media3:media3-exoplayer:1.8.0"
+  implementation "androidx.media3:media3-exoplayer-rtsp:1.8.0"
+}

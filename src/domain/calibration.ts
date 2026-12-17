@@ -53,3 +53,30 @@ export function pixelsPerHole(c: Calibration, bulletMm: number): number {
     distance(at(centre), at({ x: centre.x, y: centre.y + bulletMm })),
   );
 }
+
+/** What the camera needs to cut the target out of a frame: handle points to target-picture points. */
+export type Warp = { src: number[]; dst: number[]; outWidth: number; outHeight: number };
+
+export function warpFor(c: Calibration, longSidePx = 900): Warp {
+  const widthMm = c.widthCm * 10;
+  const heightMm = c.heightCm * 10;
+  const pixelsPerMm = longSidePx / Math.max(widthMm, heightMm);
+  const outWidth = Math.round(widthMm * pixelsPerMm);
+  const outHeight = Math.round(heightMm * pixelsPerMm);
+  const flat = (quad: Quad) => quad.flatMap((p) => [p.x, p.y]);
+  return {
+    src: flat(c.handles),
+    dst: flat(targetPoints(c.shape, outWidth, outHeight)),
+    outWidth,
+    outHeight,
+  };
+}
+
+/** Handles for a first try: a box in the middle of the frame, half the short side. */
+export function defaultHandles(shape: Shape, frame: Size): Quad {
+  const side = Math.min(frame.width, frame.height) / 2;
+  const left = (frame.width - side) / 2;
+  const top = (frame.height - side) / 2;
+  const [a, b, c, d] = targetPoints(shape, side, side);
+  return [a, b, c, d].map((p) => ({ x: left + p.x, y: top + p.y })) as Quad;
+}

@@ -1,4 +1,5 @@
 import type { Point, Size } from '@/domain/geometry';
+import type { Warp } from '@/domain/calibration';
 import type { Credentials } from '@/onvif/security';
 
 export type StepId = 'saved' | 'discover' | 'login' | 'video';
@@ -12,9 +13,16 @@ export type StepUpdate = {
 };
 export type ManualDetails = { address: string; username: string; password: string };
 
+export type CapturedFrame = { uri: string; width: number; height: number };
+
 export interface CameraSource {
   /** Size of a captured frame in pixels. */
-  frame: Size;
+  readonly frame: Size;
+  /**
+   * The next real picture from the camera, as an image file. With a warp, the target cut out of the
+   * frame. Absent while the camera is simulated.
+   */
+  capture?: (warp?: Warp) => Promise<CapturedFrame>;
   /** Runs the automatic connection steps. Returns a cancel function. */
   connect(on: (update: StepUpdate) => void, credentials?: Credentials): () => void;
   connectManual(details: ManualDetails, on: (update: StepUpdate) => void): () => void;

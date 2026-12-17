@@ -1,0 +1,209 @@
+package expo.modules.cameranative
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ImageFormat
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.YuvImage
+import android.media.Image
+import android.media.ImageReader
+import android.net.Network
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.rtsp.RtspMediaSource
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+
+/** One playing RTSP stream, and the ability to save its next picture as a JPEG file. */
+@OptIn(UnstableApi::class)
+class VideoStream(
+  private val context: Context,
+  private val cacheDir: File,
+  private val network: Network?,
+) {
+  private val main = Handler(Looper.getMainLooper())
+  private val worker = HandlerThread("camera-frames").apply { start() }
+  private val workerHandler = Handler(worker.looper)
+
+  private var player: ExoPlayer? = null
+  private var reader: ImageReader? = null
+  private var onStarted: ((Result<Pair<Int, Int>>) -> Unit)? = null
+  private var started = false
+  private var width = 0
+  private var height = 0
+
+  private class Request(
+    val src: FloatArray,
+    val dst: FloatArray,
+    val outWidth: Int,
+    val outHeight: Int,
+    val done: (Result<CapturedFile>) -> Unit,
+  )
+
+  data class CapturedFile(val path: String, val width: Int, val height: Int)
+
+  @Volatile private var pending: Request? = null
+
+  /** Must be called on the main thread. [done] runs once, on the main thread. */
+  fun start(url: String, expectedWidth: Int, expectedHeight: Int, done: (Result<Pair<Int, Int>>) -> Unit) {
+    onStarted = done
+    width = expectedWidth
+    height = expectedHeight
+
+    val factory = RtspMediaSource.Factory()
+      // TCP carries the video through routers and Wi-Fi power saving better than UDP.
+      .setForceUseRtpTcp(true)
+      .setTimeoutMs(8000)
+    network?.let { factory.setSocketFactory(it.socketFactory) }
+
+    val exo = ExoPlayer.Builder(context).build()
+    player = exo
+    exo.addListener(object : Player.Listener {
+      override fun onTracksChanged(tracks: Tracks) {
+        if (reader != null) return
+        val format = tracks.groups
+          .filter { it.type == C.TRACK_TYPE_VIDEO && it.length > 0 }
+          .map { it.getTrackFormat(0) }
+          .firstOrNull()
+        if (format != null && format.width > 0 && format.height > 0) {
+          width = format.width
+          height = format.height
+        }
+        if (width <= 0 || height <= 0) {
+          fail("The camera did not say how big its picture is")
+          return
+        }
+        attachReader()
+      }
+
+      override fun onPlayerError(error: PlaybackException) {
+        fail(error.message ?: "The video could not be played")
+      }
+    })
+    exo.setMediaSource(factory.createMediaSource(MediaItem.fromUri(url)))
+    exo.playWhenReady = true
+    exo.prepare()
+    // Give up when no picture has arrived in time.
+    main.postDelayed({ if (!started) fail("No video arrived from the camera") }, FIRST_FRAME_MS)
+  }
+
+  private fun attachReader() {
+    val imageReader = ImageReader.newInstance(width, height, ImageFormat.YUV_420_888, 3)
+    reader = imageReader
+    imageReader.setOnImageAvailableListener({ r -> onImage(r) }, workerHandler)
+    player?.setVideoSurface(imageReader.surface)
+  }
+
+  private fun onImage(r: ImageReader) {
+    val image = try { r.acquireLatestImage() } catch (_: IllegalStateException) { null } ?: return
+    try {
+      if (!started) {
+        started = true
+        val size = Pair(image.width, image.height)
+        main.post { onStarted?.invoke(Result.success(size)); onStarted = null }
+      }
+      val request = pending ?: return
+      pending = null
+      request.done(runCatching { save(image, request) })
+    } finally {
+      image.close()
+    }
+  }
+
+  /** Asks for the next picture. [done] runs on the frame thread. */
+  fun capture(src: FloatArray, dst: FloatArray, outWidth: Int, outHeight: Int, done: (Result<CapturedFile>) -> Unit) {
+    if (!started) {
+      done(Result.failure(IllegalStateException("The video has not started")))
+      return
+    }
+    pending = Request(src, dst, outWidth, outHeight, done)
+    // A stalled stream must not leave the caller waiting forever.
+    workerHandler.postDelayed({
+      val stuck = pending
+      if (stuck != null) {
+        pending = null
+        stuck.done(Result.failure(IllegalStateException("No new picture arrived from the camera")))
+      }
+    }, CAPTURE_MS)
+  }
+
+  private fun save(image: Image, request: Request): CapturedFile {
+    val jpeg = toJpeg(image)
+    val file = File.createTempFile("frame", ".jpg", cacheDir)
+    if (request.src.size != 8 || request.dst.size != 8 || request.outWidth <= 0) {
+      FileOutputStream(file).use { it.write(jpeg) }
+      return CapturedFile(file.absolutePath, image.width, image.height)
+    }
+    val source = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
+    val out = Bitmap.createBitmap(request.outWidth, request.outHeight, Bitmap.Config.ARGB_8888)
+    val matrix = Matrix()
+    // Corners of the target in the picture go to the corners of the flat output.
+    matrix.setPolyToPoly(request.src, 0, request.dst, 0, 4)
+    Canvas(out).drawBitmap(source, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
+    source.recycle()
+    FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+    out.recycle()
+    return CapturedFile(file.absolutePath, request.outWidth, request.outHeight)
+  }
+
+  private fun toJpeg(image: Image): ByteArray {
+    val w = image.width
+    val h = image.height
+    val nv21 = ByteArray(w * h * 3 / 2)
+    val (y, u, v) = image.planes
+    // Luma, one row at a time because rows can be padded.
+    var pos = 0
+    for (row in 0 until h) {
+      y.buffer.position(row * y.rowStride)
+      y.buffer.get(nv21, pos, w)
+      pos += w
+    }
+    // Chroma: NV21 wants V then U, interleaved, half size in both directions.
+    for (row in 0 until h / 2) {
+      for (col in 0 until w / 2) {
+        nv21[pos++] = v.buffer.get(row * v.rowStride + col * v.pixelStride)
+        nv21[pos++] = u.buffer.get(row * u.rowStride + col * u.pixelStride)
+      }
+    }
+    val out = ByteArrayOutputStream()
+    YuvImage(nv21, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), 92, out)
+    return out.toByteArray()
+  }
+
+  private fun fail(message: String) {
+    val callback = onStarted
+    onStarted = null
+    if (callback != null) main.post { callback(Result.failure(IllegalStateException(message))) }
+  }
+
+  /** Stops playback and frees everything. Call on the main thread. */
+  fun stop() {
+    main.removeCallbacksAndMessages(null)
+    player?.release()
+    player = null
+    reader?.close()
+    reader = null
+    pending?.done?.invoke(Result.failure(IllegalStateException("The video stopped")))
+    pending = null
+    worker.quitSafely()
+  }
+
+  private companion object {
+    const val FIRST_FRAME_MS = 15000L
+    const val CAPTURE_MS = 4000L
+  }
+}

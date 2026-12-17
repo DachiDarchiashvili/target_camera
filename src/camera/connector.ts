@@ -2,6 +2,8 @@ import { connectOnvif, OnvifError, type Env, type Stream } from '@/onvif/client'
 import { parseProbeMatches, type DiscoveredDevice } from '@/onvif/discovery';
 import type { Credentials } from '@/onvif/security';
 
+import { withCredentials } from '@/onvif/stream';
+
 import type { StepUpdate } from './types';
 
 export type ConnectInput =
@@ -12,15 +14,23 @@ export type Connector = {
   run(input: ConnectInput, on: (update: StepUpdate) => void): () => void;
   /** The stream found by the latest successful run. */
   readonly stream: Stream | null;
+  /** Size of the pictures the video delivers, once it plays. */
+  readonly frameSize: { width: number; height: number } | null;
 };
 
 type Deps = {
   /** Raw ONVIF probe replies from the local network. */
   probe: () => Promise<string[]>;
   env: Env;
+  /** Plays the stream. Without it the connection stops at finding the stream's address. */
+  video?: {
+    /** Resolves with the picture size once the first frame arrives. A size of 0 means unknown. */
+    start: (url: string, expectedWidth: number, expectedHeight: number) => Promise<{ width: number; height: number }>;
+    stop: () => void;
+  };
 };
 
-const PLAYBACK_NOTE = 'Video playback comes with the next update.';
+const NO_VIDEO_NOTE = 'Video is not available in this build.';
 
 const hostOf = (url: string) => /^\w+:\/\/(?:[^@/]*@)?([^/:]+)/.exec(url)?.[1] ?? url;
 const encodingName = (encoding: string) => encoding.replace(/^H(\d+)$/, 'H.$1');
@@ -35,14 +45,40 @@ function serviceUrlFor(address: string): string | null {
     : withScheme;
 }
 
-export function createConnector({ probe, env }: Deps): Connector {
+export function createConnector({ probe, env, video }: Deps): Connector {
   let found: DiscoveredDevice | null = null;
   let stream: Stream | null = null;
+  let frameSize: { width: number; height: number } | null = null;
 
   const run = (input: ConnectInput, on: (update: StepUpdate) => void) => {
     let cancelled = false;
     const emit = (update: StepUpdate) => {
       if (!cancelled) on(update);
+    };
+
+    /** Plays the stream and reports the video step. */
+    const playVideo = async (found: Stream) => {
+      const { width, height, encoding } = found.profile;
+      const known = encoding === 'unknown' ? '' : ` ${encodingName(encoding)}`;
+      if (!video) {
+        const what = [width ? `${width}×${height}` : '', known.trim()].filter(Boolean).join(' ');
+        emit({ id: 'video', status: 'working', detail: 'Waiting for the first frames' });
+        emit({ id: 'video', status: 'done', detail: `Stream found${what ? `: ${what}` : ''}. ${NO_VIDEO_NOTE}` });
+        return;
+      }
+      emit({ id: 'video', status: 'working', detail: 'Waiting for the first frames…' });
+      try {
+        const size = await video.start(withCredentials(found.uri, input.credentials), width, height);
+        if (cancelled) {
+          video.stop();
+          return;
+        }
+        frameSize = size;
+        emit({ id: 'video', status: 'done', detail: `Video is playing: ${size.width}×${size.height}${known}` });
+      } catch (error) {
+        if (cancelled) return;
+        emit({ id: 'video', status: 'failed', detail: error instanceof Error ? error.message : 'The video did not start' });
+      }
     };
 
     /** Logs in and finds the stream; reports the login and video steps. */
@@ -57,13 +93,7 @@ export function createConnector({ probe, env }: Deps): Connector {
           status: 'done',
           detail: credentials ? `Logged in as ${credentials.username}` : 'No login needed',
         });
-        emit({ id: 'video', status: 'working', detail: 'Waiting for the first frames' });
-        const { width, height, encoding } = result.profile;
-        emit({
-          id: 'video',
-          status: 'done',
-          detail: `Stream found: ${width}×${height} ${encodingName(encoding)}. ${PLAYBACK_NOTE}`,
-        });
+        await playVideo(result);
       } catch (error) {
         if (!(error instanceof OnvifError)) throw error;
         if (error.kind === 'auth') {
@@ -91,8 +121,7 @@ export function createConnector({ probe, env }: Deps): Connector {
             profile: { token: '', name: 'Typed address', encoding: 'unknown', width: 0, height: 0 },
           };
           emit({ id: 'login', status: 'done', detail: 'Not needed for a stream address' });
-          emit({ id: 'video', status: 'working', detail: 'Waiting for the first frames' });
-          emit({ id: 'video', status: 'done', detail: `Using the typed stream address. ${PLAYBACK_NOTE}` });
+          await playVideo(stream);
         } else {
           await signIn(serviceUrl);
         }
@@ -150,6 +179,9 @@ export function createConnector({ probe, env }: Deps): Connector {
     run,
     get stream() {
       return stream;
+    },
+    get frameSize() {
+      return frameSize;
     },
   };
 }

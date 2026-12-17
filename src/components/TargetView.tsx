@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import Svg, { Circle, G, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Image as SvgImage, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 
 import { ringPoints, type Scene } from '@/camera/scene';
 import { Colors, Fonts } from '@/constants/theme';
@@ -23,6 +23,8 @@ type Props = {
   /** Number shown on the first of `hits`. */
   firstNumber?: number;
   selectedId?: number | null;
+  /** The real target picture, already straightened by the camera; drawn instead of the simulated target. */
+  photo?: string | null;
   /** Drawn over the target, in view pixels. */
   children?: ReactNode;
 };
@@ -35,6 +37,7 @@ export function TargetView({
   hits = [],
   firstNumber = 1,
   selectedId,
+  photo,
   children,
 }: Props) {
   const { width, height, scale } = targetViewSize(calibration, maxSize);
@@ -48,17 +51,23 @@ export function TargetView({
 
   return (
     <Svg width={width} height={height}>
-      <Rect width={width} height={height} fill="#59634f" />
-      <Polygon points={svgPoints(paper)} fill={Colors.paper} />
-      {scene.rings.map((ring) => (
-        <Polygon
-          key={ring.radius}
-          points={svgPoints(ringPoints(ring.centre, ring.radius).map(toView))}
-          fill={ring.filled ? Colors.ink : 'none'}
-          stroke={Colors.ink}
-          strokeWidth={2}
-        />
-      ))}
+      {photo ? (
+        <SvgImage href={{ uri: photo }} width={width} height={height} preserveAspectRatio="none" />
+      ) : (
+        <>
+        <Rect width={width} height={height} fill="#59634f" />
+        <Polygon points={svgPoints(paper)} fill={Colors.paper} />
+        {scene.rings.map((ring) => (
+          <Polygon
+            key={ring.radius}
+            points={svgPoints(ringPoints(ring.centre, ring.radius).map(toView))}
+            fill={ring.filled ? Colors.ink : 'none'}
+            stroke={Colors.ink}
+            strokeWidth={2}
+          />
+        ))}
+        </>
+      )}
       <Path d={`M${centre.x - 14} ${centre.y}h28M${centre.x} ${centre.y - 14}v28`} stroke="#fff" strokeWidth={1.5} />
       {hits.map((hit, i) => {
         const selected = hit.id === selectedId;

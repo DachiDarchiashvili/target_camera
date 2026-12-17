@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
+import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.net.DatagramPacket
@@ -20,7 +22,58 @@ class CameraNativeModule : Module() {
     AsyncFunction("probeOnvif") { message: String, timeoutMs: Int ->
       probe(message, timeoutMs)
     }
+
+    // The player belongs to the main thread, so these run there.
+    AsyncFunction("startStream") { url: String, expectedWidth: Int, expectedHeight: Int, promise: Promise ->
+      val context = appContext.reactContext
+      if (context == null) {
+        promise.reject("E_NOT_READY", "The app is not ready to play video yet", null)
+        return@AsyncFunction
+      }
+      stream?.stop()
+      val next = VideoStream(context.applicationContext, appContext.cacheDirectory, wifiNetwork(context))
+      stream = next
+      next.start(url, expectedWidth, expectedHeight) { result ->
+        result.fold(
+          { size -> promise.resolve(mapOf("width" to size.first, "height" to size.second)) },
+          { error -> promise.reject("E_VIDEO", error.message ?: "The video did not start", error) },
+        )
+      }
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("stopStream") {
+      stream?.stop()
+      stream = null
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("captureFrame") { src: List<Double>, dst: List<Double>, outWidth: Int, outHeight: Int, promise: Promise ->
+      val current = stream
+      if (current == null) {
+        promise.reject("E_VIDEO", "The video has not started", null)
+        return@AsyncFunction
+      }
+      current.capture(
+        src.map { it.toFloat() }.toFloatArray(),
+        dst.map { it.toFloat() }.toFloatArray(),
+        outWidth,
+        outHeight,
+      ) { result ->
+        result.fold(
+          { file ->
+            promise.resolve(mapOf("uri" to "file://${file.path}", "width" to file.width, "height" to file.height))
+          },
+          { error -> promise.reject("E_VIDEO", error.message ?: "No picture", error) },
+        )
+      }
+    }
+
+    OnDestroy {
+      stream?.stop()
+      stream = null
+    }
   }
+
+  private var stream: VideoStream? = null
 
   private fun probe(message: String, timeoutMs: Int): List<String> {
     val context = appContext.reactContext

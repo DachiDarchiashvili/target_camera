@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  defaultHandles,
   frameToTarget,
   moveHandle,
   pixelsPerHole,
   targetPoints,
+  warpFor,
   type Calibration,
 } from '@/domain/calibration';
 import { applyHomography, invert, type Quad } from '@/domain/geometry';
@@ -45,5 +47,34 @@ describe('calibration', () => {
 
   it('measures hole size in pixels', () => {
     expect(pixelsPerHole(cal, 6.7)).toBeCloseTo(16.75, 2);
+  });
+});
+
+describe('warp for the camera', () => {
+  it('maps the handles onto a picture of the target, long side 900 px', () => {
+    expect(warpFor(cal)).toEqual({
+      src: [100, 100, 1100, 100, 1100, 1100, 100, 1100],
+      dst: [0, 0, 900, 0, 900, 900, 0, 900],
+      outWidth: 900,
+      outHeight: 900,
+    });
+  });
+
+  it('keeps the target proportions and uses edge points for a circle', () => {
+    const wide = warpFor({ ...cal, shape: 'circle', widthCm: 40, heightCm: 20 }, 800);
+    expect([wide.outWidth, wide.outHeight]).toEqual([800, 400]);
+    expect(wide.dst).toEqual([400, 0, 800, 200, 400, 400, 0, 200]);
+  });
+});
+
+describe('default handles', () => {
+  it('centres a box on the frame, half the short side', () => {
+    const frame = { width: 2560, height: 1440 };
+    expect(defaultHandles('square', frame)).toEqual([
+      { x: 920, y: 360 }, { x: 1640, y: 360 }, { x: 1640, y: 1080 }, { x: 920, y: 1080 },
+    ]);
+    expect(defaultHandles('circle', frame)).toEqual([
+      { x: 1280, y: 360 }, { x: 1640, y: 720 }, { x: 1280, y: 1080 }, { x: 920, y: 720 },
+    ]);
   });
 });

@@ -1,0 +1,51 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import type { CameraSource } from '@/camera/types';
+import type { Warp } from '@/domain/calibration';
+
+type Result = {
+  /** Image file of the latest real picture; null while simulated or before the first one arrives. */
+  uri: string | null;
+  /** Why the last picture failed, if it did. */
+  error: string | null;
+  /** Take another picture now. */
+  retake: () => void;
+};
+
+/**
+ * Real pictures from the camera. Takes one when the screen opens, and then every `everyMs` when given.
+ * Without a real camera (`camera.capture` absent) it stays empty and the simulated scene is shown.
+ */
+export function useCapture(camera: CameraSource, warp?: Warp, everyMs?: number): Result {
+  const [uri, setUri] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const busy = useRef(false);
+  const warpRef = useRef(warp);
+  useEffect(() => {
+    warpRef.current = warp;
+  }, [warp]);
+
+  const take = useCallback(() => {
+    if (!camera.capture || busy.current) return;
+    busy.current = true;
+    camera
+      .capture(warpRef.current)
+      .then((frame) => {
+        setUri(frame.uri);
+        setError(null);
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'No picture from the camera'))
+      .finally(() => {
+        busy.current = false;
+      });
+  }, [camera]);
+
+  useEffect(() => {
+    take();
+    if (!everyMs) return;
+    const timer = setInterval(take, everyMs);
+    return () => clearInterval(timer);
+  }, [take, everyMs]);
+
+  return { uri, error, retake: take };
+}

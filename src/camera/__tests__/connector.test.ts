@@ -7,7 +7,11 @@ import * as fx from '@/onvif/__tests__/fixtures';
 
 const MEDIA = 'http://192.168.1.64/onvif/media_service';
 
-function setup(options: { probe?: () => Promise<string[]>; loginOk?: (body: string) => boolean } = {}) {
+type Video = NonNullable<Parameters<typeof createConnector>[0]['video']>;
+
+function setup(
+  options: { probe?: () => Promise<string[]>; loginOk?: (body: string) => boolean; video?: Video } = {},
+) {
   const posted: string[] = [];
   const env: Env = {
     now: () => 0,
@@ -22,7 +26,11 @@ function setup(options: { probe?: () => Promise<string[]>; loginOk?: (body: stri
       return { status: 200, text: fx.streamUri('rtsp://192.168.1.64:554/live/main') };
     },
   };
-  const connector = createConnector({ probe: options.probe ?? (async () => [fx.defaultProbeMatches]), env });
+  const connector = createConnector({
+    probe: options.probe ?? (async () => [fx.defaultProbeMatches]),
+    env,
+    video: options.video,
+  });
   return { connector, posted };
 }
 
@@ -155,5 +163,55 @@ describe('manual connection', () => {
     const { connector } = setup();
     const last = lastOf(await run(connector, { kind: 'manual', address: '  ', credentials: null }));
     expect(last).toMatchObject({ id: 'login', status: 'failed' });
+  });
+});
+
+describe('video', () => {
+  const login = { username: 'admin', password: 'p@ss' };
+
+  it('starts the stream with the login and the size the camera promised', async () => {
+    const started: unknown[][] = [];
+    const video: Video = {
+      start: async (...args) => { started.push(args); return { width: 2560, height: 1440 }; },
+      stop: () => {},
+    };
+    const { connector } = setup({ video });
+    const updates = await run(connector, { kind: 'auto', credentials: login });
+    expect(started).toEqual([['rtsp://admin:p%40ss@192.168.1.64:554/live/main', 2560, 1440]]);
+    expect(summary(updates).slice(-2)).toEqual(['video:working', 'video:done']);
+    expect(lastOf(updates).detail).toBe('Video is playing: 2560×1440 H.265');
+  });
+
+  it('reports why the video did not start', async () => {
+    const video: Video = { start: async () => { throw new Error('No video arrived'); }, stop: () => {} };
+    const { connector } = setup({ video });
+    const last = lastOf(await run(connector, { kind: 'auto', credentials: null }));
+    expect(last).toMatchObject({ id: 'video', status: 'failed', detail: 'No video arrived' });
+  });
+
+  it('stops the stream when the run is cancelled before the video arrives', async () => {
+    let stopped = 0;
+    let finish: (size: { width: number; height: number }) => void = () => {};
+    const video: Video = {
+      start: () => new Promise((resolve) => { finish = resolve; }),
+      stop: () => { stopped++; },
+    };
+    const { connector } = setup({ video });
+    const seen: StepUpdate[] = [];
+    const cancel = connector.run({ kind: 'auto', credentials: null }, (u) => seen.push(u));
+    await new Promise((r) => setTimeout(r, 20));
+    cancel();
+    finish({ width: 1, height: 1 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(stopped).toBe(1);
+    expect(seen.some((u) => u.id === 'video' && u.status === 'done')).toBe(false);
+  });
+
+  it('plays a typed stream address, asking for no particular size', async () => {
+    const started: unknown[][] = [];
+    const video: Video = { start: async (...args) => { started.push(args); return { width: 640, height: 360 }; }, stop: () => {} };
+    const { connector } = setup({ video });
+    await run(connector, { kind: 'manual', address: 'rtsp://192.168.1.64/live', credentials: login });
+    expect(started).toEqual([['rtsp://admin:p%40ss@192.168.1.64/live', 0, 0]]);
   });
 });
