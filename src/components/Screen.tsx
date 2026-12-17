@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Colors, Fonts } from '@/constants/theme';
@@ -15,6 +15,8 @@ type Props = {
 export function Screen({ title, subtitle, header, footer, children }: Props) {
   return (
     <SafeAreaView style={styles.root}>
+      {/* Edge to edge, Android does not resize for the keyboard by itself. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
       {header}
       {title ? (
         <View style={styles.heading}>
@@ -26,12 +28,14 @@ export function Screen({ title, subtitle, header, footer, children }: Props) {
         {children}
       </ScrollView>
       {footer ? <View style={styles.footer}>{footer}</View> : null}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: Colors.background },
+  fill: { flex: 1 },
   heading: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
   title: { color: Colors.text, fontFamily: Fonts.heading, fontSize: 22 },
   subtitle: { color: Colors.muted, fontFamily: Fonts.body, fontSize: 13 },
