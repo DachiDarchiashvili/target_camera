@@ -50,3 +50,4 @@ google-service-account.json
 !.env.example
 .idea/
 .vitest/
+.superpowers/
