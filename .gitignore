@@ -51,3 +51,6 @@ google-service-account.json
 .idea/
 .vitest/
 .superpowers/
+
+# Native module build output
+modules/*/android/build/
