@@ -21,7 +21,10 @@ export function createCamera(): SimulatedCamera {
   if (!native) return simulated;
 
   const connector = createConnector({
-    probe: () => native.probeOnvif(buildProbe(randomId()), PROBE_MS),
+    probe: () =>
+      native.probeOnvif(buildProbe(randomId()), PROBE_MS).catch(() => {
+        throw new Error('Could not search the network. Is Wi-Fi on?');
+      }),
     env: { post: httpTransport, now: Date.now, random: Math.random },
   });
 

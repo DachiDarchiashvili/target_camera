@@ -8,12 +8,24 @@ See [the requirements](docs/requirements.md) for what the app is meant to do.
 
 ## What works today
 
-The camera is simulated. The screens, perspective correction, grouping, MOA and
-sight clicks are real; there is no network discovery, video or hit detection.
+Camera discovery and login are real; frames and hit detection are still
+simulated. See [the requirements](docs/requirements.md) for the plan.
 
-To try it: wait for the connection steps, enter the distance, drag the handles
-onto the target's corners, enter the size, then press **Test shot** on the live
-view. Nothing is kept after the app closes, and image sharing is not built yet.
+- **Development build (real camera search):** discovery needs native code, which
+  Expo Go does not have. Build once with
+  `npx eas-cli build --profile development --platform android`, install the APK,
+  then run `npm start` and open the app from it. The build allows plain `http`,
+  because ONVIF cameras do not offer `https`.
+- **Expo Go:** the whole connection is simulated, so the screens can be tried
+  without a camera.
+- **What the connection does:** it sends an ONVIF probe on the Wi-Fi network,
+  asks for a login if the camera wants one, and finds the main stream's address.
+  Video playback is not built yet, so the video step only reports the stream
+  found. Nothing is kept after the app closes, and image sharing is not built.
+- **Typed address:** an IP address (optionally with a port) is looked up through
+  ONVIF. An `rtsp://` address is used as it is.
+
+To try the calibration and shooting screens, press **Test shot** on the live view.
 
 ## Run on Android
 
