@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+
+import { connectOnvif, OnvifError, rehost, type Env } from '@/onvif/client';
+import { passwordDigest } from '@/onvif/security';
+import * as fx from './fixtures';
+
+const DEVICE = 'http://192.168.1.64:80/onvif/device_service';
+const MEDIA = 'http://192.168.1.64/onvif/media_service';
+const URI = 'rtsp://192.168.1.64:554/live/main';
+const CAMERA_CLOCK = Date.UTC(2026, 11, 17, 10, 5, 30);
+
+type Call = { url: string; body: string };
+
+/** A camera that answers each ONVIF call from `replies`, recording what it was sent. */
+function fakeCamera(replies: Partial<Record<string, string | { status: number; text: string } | Error>> = {}) {
+  const calls: Call[] = [];
+  const answer = (name: string, fallback: string) => replies[name] ?? fallback;
+  const env: Env = {
+    now: () => CAMERA_CLOCK + 3_600_000, // the phone is an hour ahead
+    random: () => 0.5,
+    post: async (url, body) => {
+      calls.push({ url, body });
+      const name =
+        /GetSystemDateAndTime/.test(body) ? 'time'
+        : /GetCapabilities/.test(body) ? 'capabilities'
+        : /GetProfiles/.test(body) ? 'profiles'
+        : 'stream';
+      const reply = answer(name, {
+        time: fx.dateTime,
+        capabilities: fx.capabilities(MEDIA),
+        profiles: fx.profiles,
+        stream: fx.streamUri(URI),
+      }[name]!);
+      if (reply instanceof Error) throw reply;
+      return typeof reply === 'string' ? { status: 200, text: reply } : reply;
+    },
+  };
+  return { env, calls };
+}
+
+const login = { username: 'admin', password: 'secret' };
+
+describe('connectOnvif', () => {
+  it('finds the biggest stream without a login when the camera allows it', async () => {
+    const { env, calls } = fakeCamera();
+    const stream = await connectOnvif(env, DEVICE, null);
+    expect(stream).toEqual({
+      uri: URI,
+      mediaUrl: MEDIA,
+      profile: { token: 'main', name: 'MainStream', encoding: 'H265', width: 2560, height: 1440 },
+    });
+    expect(calls.map((c) => c.url)).toEqual([DEVICE, DEVICE, MEDIA, MEDIA]);
+    expect(calls.some((c) => c.body.includes('Security'))).toBe(false);
+    expect(calls[3].body).toContain('<trt:ProfileToken>main</trt:ProfileToken>');
+  });
+
+  it('signs requests with the camera clock, not the phone clock', async () => {
+    const { env, calls } = fakeCamera();
+    await connectOnvif(env, DEVICE, login);
+    expect(calls[0].body).not.toContain('Security'); // the clock is read before logging in
+    const created = '2026-12-17T10:05:30Z';
+    for (const call of calls.slice(1)) {
+      expect(call.body).toContain(`<wsu:Created>${created}</wsu:Created>`);
+      const nonce = Uint8Array.from({ length: 16 }, () => Math.floor(0.5 * 256));
+      expect(call.body).toContain(passwordDigest(nonce, created, 'secret'));
+    }
+  });
+
+  it('reports a login problem when asked for one without credentials', async () => {
+    const { env } = fakeCamera({
+      capabilities: { status: 400, text: fx.fault('ter:NotAuthorized', 'Sender not authorized') },
+    });
+    await expect(connectOnvif(env, DEVICE, null)).rejects.toMatchObject({ kind: 'auth' });
+  });
+
+  it('reports a login problem for wrong credentials', async () => {
+    const { env } = fakeCamera({ profiles: { status: 401, text: '' } });
+    await expect(connectOnvif(env, DEVICE, login)).rejects.toMatchObject({ kind: 'auth' });
+  });
+
+  it('reports an unreachable camera', async () => {
+    const { env } = fakeCamera({ time: new Error('Network request failed') });
+    await expect(connectOnvif(env, DEVICE, null)).rejects.toMatchObject({ kind: 'unreachable' });
+  });
+
+  it('carries on with the phone clock when the camera will not tell its time', async () => {
+    const { env, calls } = fakeCamera({ time: { status: 500, text: 'oops' } });
+    await connectOnvif(env, DEVICE, login);
+    expect(calls[1].body).toContain('<wsu:Created>2026-12-17T11:05:30Z</wsu:Created>');
+  });
+
+  it('uses the address it reached the camera on when the camera names another', async () => {
+    const { env, calls } = fakeCamera({
+      capabilities: fx.capabilities('http://10.0.0.5:8080/onvif/media_service'),
+      stream: fx.streamUri('rtsp://10.0.0.5:554/live/main'),
+    });
+    const stream = await connectOnvif(env, DEVICE, null);
+    expect(calls[2].url).toBe('http://192.168.1.64:8080/onvif/media_service');
+    expect(stream.uri).toBe('rtsp://192.168.1.64:554/live/main');
+  });
+
+  it('guesses the media service when the camera does not list one', async () => {
+    const { env, calls } = fakeCamera({ capabilities: fx.capabilities('') });
+    await connectOnvif(env, DEVICE, null);
+    expect(calls[2].url).toBe('http://192.168.1.64:80/onvif/media_service');
+  });
+
+  it('fails clearly when there is no video profile', async () => {
+    const { env } = fakeCamera({ profiles: fx.profiles.replace(/<trt:Profiles[\s\S]*<\/trt:Profiles>/, '') });
+    const error = await connectOnvif(env, DEVICE, null).catch((e) => e);
+    expect(error).toBeInstanceOf(OnvifError);
+    expect(error.kind).toBe('protocol');
+  });
+});
+
+describe('rehost', () => {
+  it.each([
+    ['rtsp://10.0.0.5:554/a/b?x=1', 'rtsp://192.168.1.64:554/a/b?x=1'],
+    ['rtsp://user:pw@10.0.0.5/a', 'rtsp://192.168.1.64/a'],
+    ['http://camera.local/onvif/x', 'http://192.168.1.64/onvif/x'],
+  ])('%s', (input, want) => expect(rehost(input, '192.168.1.64')).toBe(want));
+});
