@@ -8,6 +8,7 @@ import { BottomSheet } from '@/components/BottomSheet';
 import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { TargetView, targetViewSize } from '@/components/TargetView';
+import { ZoomView } from '@/components/ZoomView';
 import { TouchSurface } from '@/components/TouchSurface';
 import { Colors, Fonts } from '@/constants/theme';
 import { bulletMm, caliberName } from '@/domain/calibers';
@@ -32,6 +33,8 @@ const DETECTION_TEXT = {
 const HIT_RADIUS = 22;
 const ZOOM = 2.5;
 const INSET = 110;
+/** Long side, in pixels, of the picture taken for the zoom popup. */
+const ZOOM_PIXELS = 1600;
 
 export default function LiveScreen() {
   useKeepAwake();
@@ -41,6 +44,7 @@ export default function LiveScreen() {
   const [mode, setMode] = useState<'add' | 'move' | 'aim' | null>(null);
   const [asking, setAsking] = useState(false);
   const link = useLink(camera);
+  const [zoom, setZoom] = useState<{ uri: string | null; sharp: boolean } | null>(null);
 
   const { setup, calibration, log, perGroup, aims, click, lastGroupOnly } = state;
   // A real camera: the target cut out of the picture and straightened, refreshed about twice a second.
@@ -79,6 +83,16 @@ export default function LiveScreen() {
   const pending = aims.find((a) => a.fromShot > hits.length);
   const aimGroup = nextAimShot(hits.length, perGroup) / perGroup + 1;
 
+  // Freezes the picture on screen at once, then swaps in a sharper one taken for looking closely.
+  const openZoom = () => {
+    if (!calibration) return;
+    deselect();
+    setZoom({ uri: photo.uri, sharp: !camera.capture });
+    camera
+      .capture?.(warpFor(calibration, ZOOM_PIXELS))
+      .then((frame) => setZoom((z) => (z ? { uri: frame.uri, sharp: true } : z)))
+      .catch(() => setZoom((z) => (z ? { ...z, sharp: true } : z)));
+  };
   const deselect = () => {
     setSelected(null);
     setMode(null);
@@ -115,7 +129,7 @@ export default function LiveScreen() {
             <Text accessibilityRole="header" style={styles.title}>
               {setup.distanceM} m · {caliberName(setup.caliberId, setup.customMm)}
             </Text>
-            <Text style={styles.status}>{!camera.capture ? '● Simulated' : link.state === 'reconnecting' ? '● Video lost' : `● Live video · ${DETECTION_TEXT[detection.status]}`}</Text>
+            <Text style={[styles.status, link.state === 'reconnecting' && styles.statusLost]}>{!camera.capture ? '● Simulated' : link.state === 'reconnecting' ? '● Video lost' : `● Live video · ${DETECTION_TEXT[detection.status]}`}</Text>
           </View>
           <Pressable accessibilityRole="button" android_ripple={{ color: Colors.borderStrong }} onPress={() => router.push({ pathname: '/sessions', params: photo.uri ? { photo: photo.uri } : {} })} style={styles.link}>
             <Text style={styles.linkText}>Sessions</Text>
@@ -194,6 +208,7 @@ export default function LiveScreen() {
       <View style={styles.hintRow}>
         <Text style={styles.hint}>{hint}</Text>
         {!camera.capture && <Button label="Test shot" onPress={camera.fireTestShot} />}
+        <Button label="Zoom" accessibilityLabel="Zoom in on the target" onPress={openZoom} />
       </View>
       <Pressable
         accessibilityRole="checkbox"
@@ -238,6 +253,16 @@ export default function LiveScreen() {
         );
       })}
 
+      <ZoomView
+        visible={zoom !== null}
+        onClose={() => setZoom(null)}
+        calibration={calibration}
+        scene={camera.scene}
+        photo={zoom?.uri ?? null}
+        loading={zoom ? !zoom.sharp : false}
+        hits={shown.hits}
+        firstNumber={shown.firstNumber}
+      />
       <BottomSheet visible={asking} onClose={() => setAsking(false)} title="Clear and keep shooting?">
         <Text style={styles.sheetMuted}>
           Patched or replaced your paper? Step away from the target first. The app then takes a new
@@ -269,6 +294,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
   headerText: { flex: 1 },
   title: { color: Colors.text, fontFamily: Fonts.heading, fontSize: 18 },
+  statusLost: { color: Colors.fail },
   status: { color: Colors.ok, fontFamily: Fonts.body, fontSize: 12 },
   link: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
   linkText: { color: Colors.accent, fontFamily: Fonts.semibold, fontSize: 14 },

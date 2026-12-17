@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -140,7 +141,11 @@ function Row({ session, running, onShare, onDelete }: RowProps) {
   const shots = shotCount(session);
   return (
     <View style={styles.row}>
-      <Thumbnail string={last} />
+      {session.imageUri ? (
+        <Image source={{ uri: session.imageUri }} contentFit="cover" style={styles.photo} accessibilityLabel="Saved target picture" />
+      ) : (
+        <Thumbnail string={last} />
+      )}
       <View style={styles.main}>
         <Text style={styles.label}>{running ? 'This session (running)' : session.label}</Text>
         <Text style={styles.small}>
@@ -199,6 +204,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     backgroundColor: Colors.surface,
   },
+  photo: { width: 56, height: 56, borderRadius: 8 },
   main: { flex: 1, gap: 2 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 6 },
   label: { color: Colors.text, fontFamily: Fonts.semibold, fontSize: 14 },

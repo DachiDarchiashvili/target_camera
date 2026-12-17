@@ -62,6 +62,11 @@ The first-version features are all built. Most are untested on a real phone and 
   **Recalibrate** or **Nothing moved, carry on** (learns a new reference and keeps
   the hits). Somebody walking about keeps the picture changing, so it does not
   trigger this. See [the design](docs/superpowers/specs/2026-12-17-realignment-design.md).
+- **Zoom:** the **Zoom** button on the live view freezes the current corrected
+  target in a popup, first as it is on screen and then as a sharper capture
+  (1600 px on the long side). Pinch or drag, or use **+**, **−** and **Reset**
+  (1× to 6×). The hit markers stay a readable size as you zoom. **Back to live
+  view** closes it; hits and detection carry on underneath.
 - **Biallistics:** the app publishes the shooting state through a read-only
   content provider; see [the interface](docs/biallistics-interface.md).
 

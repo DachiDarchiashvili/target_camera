@@ -26,6 +26,8 @@ type Props = {
   selectedId?: number | null;
   /** The real target picture, already straightened by the camera; drawn instead of the simulated target. */
   photo?: string | null;
+  /** Radius of a hit marker in view pixels. */
+  markerRadius?: number;
   /** Drawn over the target, in view pixels. */
   children?: ReactNode;
 };
@@ -39,6 +41,7 @@ export function TargetView({
   firstNumber = 1,
   selectedId,
   photo,
+  markerRadius = 10,
   children,
 }: Props) {
   const { width, height, scale } = targetViewSize(calibration, maxSize);
@@ -88,24 +91,24 @@ export function TargetView({
             <Circle
               cx={hit.x * scale}
               cy={hit.y * scale}
-              r={10}
+              r={markerRadius}
               fill={Colors.hit}
               fillOpacity={0.5}
               stroke={selected ? Colors.accent : newest ? '#fff' : 'none'}
-              strokeWidth={selected ? 4 : 2}
+              strokeWidth={(selected ? 4 : 2) * (markerRadius / 10)}
             />
             {/* Drawn twice: a dark outline underneath keeps the number readable. */}
             {['#000', 'none'].map((stroke) => (
               <SvgText
                 key={stroke}
                 x={hit.x * scale}
-                y={hit.y * scale + 3.5}
+                y={hit.y * scale + markerRadius * 0.35}
                 textAnchor="middle"
-                fontSize={10}
+                fontSize={markerRadius}
                 fontFamily={Fonts.semibold}
                 fill="#fff"
                 stroke={stroke}
-                strokeWidth={2.5}
+                strokeWidth={2.5 * (markerRadius / 10)}
               >
                 {firstNumber + i}
               </SvgText>
