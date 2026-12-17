@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import Svg, { Circle, G, Image as SvgImage, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 
 import { ringPoints, type Scene } from '@/camera/scene';
 import { Colors, Fonts } from '@/constants/theme';
@@ -9,6 +9,7 @@ import type { Hit } from '@/domain/hits';
 import { silhouetteOutline } from '@/domain/silhouette';
 
 import { svgPoints } from './FrameView';
+import { PhotoLayer } from './PhotoLayer';
 
 /** View size for a target, no side longer than `max`; `scale` is view pixels per millimetre. */
 export function targetViewSize({ widthCm, heightCm }: Calibration, max: number) {
@@ -56,7 +57,7 @@ export function TargetView({
   return (
     <Svg width={width} height={height}>
       {photo ? (
-        <SvgImage href={{ uri: photo }} width={width} height={height} preserveAspectRatio="none" />
+        <PhotoLayer uri={photo} width={width} height={height} />
       ) : (
         <>
         <Rect width={width} height={height} fill="#59634f" />

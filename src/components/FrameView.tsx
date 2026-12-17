@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
-import Svg, { G, Image as SvgImage, Path, Polygon, Rect } from 'react-native-svg';
+import Svg, { G, Path, Polygon, Rect } from 'react-native-svg';
 
 import { ringPoints, type Scene } from '@/camera/scene';
 import { Colors } from '@/constants/theme';
 import { applyHomography, type Point, type Size } from '@/domain/geometry';
+
+import { PhotoLayer } from './PhotoLayer';
 
 type Props = {
   scene: Scene;
@@ -26,7 +28,7 @@ export function FrameView({ scene, frame, width, height, viewBox, photo, childre
   return (
     <Svg width={width} height={height} viewBox={viewBox ?? `0 0 ${w} ${h}`}>
       {photo ? (
-        <SvgImage href={{ uri: photo }} width={w} height={h} preserveAspectRatio="none" />
+        <PhotoLayer uri={photo} width={w} height={h} />
       ) : (
         <>
         <Rect width={w} height={h} fill="#59634f" />
