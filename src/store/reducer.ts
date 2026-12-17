@@ -3,7 +3,7 @@ import { frameToTarget, type Calibration } from '@/domain/calibration';
 import { applyHomography, type Point } from '@/domain/geometry';
 import { addHit, deleteHit, emptyLog, moveHit, reorderHit, undo, type HitLog } from '@/domain/hits';
 import type { SessionRecord, ShotString } from '@/domain/session';
-import type { ClickUnit } from '@/domain/sight';
+import { DEFAULT_CLICK, nextAimShot, setAim, type AimEntry, type ClickValue } from '@/domain/sight';
 
 export type Setup = { distanceM: number; caliberId: CaliberId; customMm: number | null };
 
@@ -14,9 +14,9 @@ export type AppState = {
   /** Strings already cleared from the board. */
   strings: ShotString[];
   perGroup: number;
-  /** In target millimetres; null means the target centre. */
-  aim: Point | null;
-  clickUnit: ClickUnit;
+  /** Where the shooter aims, from which shot on, in target millimetres. Empty means the target centre. */
+  aims: AimEntry[];
+  click: ClickValue;
   notes: string;
 };
 
@@ -26,8 +26,8 @@ export const initialState: AppState = {
   log: emptyLog,
   strings: [],
   perGroup: 5,
-  aim: null,
-  clickUnit: 'moa',
+  aims: [],
+  click: DEFAULT_CLICK,
   notes: '',
 };
 
@@ -43,12 +43,17 @@ export type Action =
   | { type: 'cleared' }
   | { type: 'perGroupChanged'; perGroup: number }
   | { type: 'aimSet'; point: Point }
-  | { type: 'clickUnitSet'; unit: ClickUnit }
+  | { type: 'clickSet'; click: ClickValue }
   | { type: 'notesChanged'; notes: string };
 
 const liveString = ({ calibration, log }: AppState): ShotString[] =>
   calibration && log.hits.length
-    ? [{ target: { width: calibration.widthCm * 10, height: calibration.heightCm * 10 }, hits: log.hits }]
+    ? [
+        {
+          target: { width: calibration.widthCm * 10, height: calibration.heightCm * 10 },
+          hits: log.hits,
+        },
+      ]
     : [];
 
 /** Moves the board's hits into the session and starts numbering again. */
@@ -56,6 +61,8 @@ const clearBoard = (state: AppState): AppState => ({
   ...state,
   strings: [...state.strings, ...liveString(state)],
   log: emptyLog,
+  // Numbering restarts, and the last aim carries on from the first shot.
+  aims: state.aims.length ? [{ fromShot: 0, point: state.aims[state.aims.length - 1].point }] : [],
 });
 
 export function reducer(state: AppState, action: Action): AppState {
@@ -64,7 +71,7 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'setupSaved':
       return { ...state, setup: action.setup };
     case 'calibrated':
-      return { ...clearBoard(state), calibration: action.calibration, aim: null };
+      return { ...clearBoard(state), calibration: action.calibration, aims: [] };
     case 'hitDetected': {
       if (!state.calibration) return state;
       const point = applyHomography(frameToTarget(state.calibration), action.framePoint);
@@ -85,9 +92,12 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'perGroupChanged':
       return { ...state, perGroup: Math.max(2, Math.min(20, action.perGroup)) };
     case 'aimSet':
-      return { ...state, aim: action.point };
-    case 'clickUnitSet':
-      return { ...state, clickUnit: action.unit };
+      return {
+        ...state,
+        aims: setAim(state.aims, nextAimShot(state.log.hits.length, state.perGroup), action.point),
+      };
+    case 'clickSet':
+      return { ...state, click: action.click };
     case 'notesChanged':
       return { ...state, notes: action.notes };
   }
