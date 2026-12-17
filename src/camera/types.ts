@@ -1,5 +1,6 @@
 import type { Point, Size } from '@/domain/geometry';
 import type { Warp } from '@/domain/calibration';
+import type { Grey } from '@/domain/grey';
 import type { Credentials } from '@/onvif/security';
 
 export type StepId = 'saved' | 'discover' | 'login' | 'video';
@@ -23,6 +24,11 @@ export interface CameraSource {
    * frame. Absent while the camera is simulated.
    */
   capture?: (warp?: Warp) => Promise<CapturedFrame>;
+  /**
+   * The next real picture as 8-bit grey, the target cut out and straightened to `warp.outWidth × warp.outHeight`.
+   * Absent while the camera is simulated.
+   */
+  captureGray?: (warp: Warp) => Promise<Grey>;
   /** Runs the automatic connection steps. Returns a cancel function. */
   connect(on: (update: StepUpdate) => void, credentials?: Credentials): () => void;
   connectManual(details: ManualDetails, on: (update: StepUpdate) => void): () => void;

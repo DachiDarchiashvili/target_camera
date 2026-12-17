@@ -9,6 +9,8 @@ export type DetectorConfig = {
   maxArea: number;
   /** Area divided by the area of a disc that fills the blob's box; 1 for a perfect disc. */
   minRound: number;
+  /** A hole must be at least this many grey levels darker than the paper just around it. */
+  minContrast: number;
   /** Frames in a row a spot must show before it counts as a hole. */
   confirmFrames: number;
   /** Fraction of changed pixels above which detection pauses. */
@@ -27,6 +29,7 @@ export const defaultConfig = (holePx = 8): DetectorConfig => {
     minArea: 0.4 * disc,
     maxArea: 2.5 * disc,
     minRound: 0.6,
+    minContrast: 50,
     confirmFrames: 4,
     pauseFraction: 0.15,
     maxShift: 3,
@@ -76,10 +79,10 @@ export function gridFor(widthMm: number, heightMm: number, caliberMm: number) {
   };
 }
 
-export function step(
-  d: Detector,
-  frame: Grey,
-): { detector: Detector; hits: { x: number; y: number }[] } {
+/** A confirmed hole: centre in grid pixels, plus what it looked like (for tuning). */
+export type Found = { x: number; y: number; area: number; contrast: number };
+
+export function step(d: Detector, frame: Grey): { detector: Detector; hits: Found[] } {
   const c = d.config;
   if (d.status === 'learning') {
     const sum = d.sum ?? new Float32Array(frame.data.length);
@@ -126,24 +129,67 @@ export function step(
   const steady = d.steady + 1;
   const status = d.status === 'paused' && steady < c.confirmFrames ? 'paused' : 'watching';
 
-  const blobs = findBlobs(mask, ref.width, ref.height).filter((b) => {
-    if (b.area < c.minArea || b.area > c.maxArea) return false;
-    return (b.area / (b.width * b.height)) * (4 / Math.PI) >= c.minRound;
-  });
+  const blobs = findBlobs(mask, ref.width, ref.height)
+    .filter((b) => {
+      if (b.area < c.minArea || b.area > c.maxArea) return false;
+      return (b.area / (b.width * b.height)) * (4 / Math.PI) >= c.minRound;
+    })
+    .map((b) => ({ ...b, contrast: contrastOf(mask, frame, b, dx, dy, ref.width) }))
+    // A shadow or a shifted edge is only a little darker than what is next to it; a hole is far darker.
+    .filter((b) => b.contrast >= c.minContrast);
 
-  const hits: { x: number; y: number }[] = [];
+  const hits: Found[] = [];
   const candidates: Candidate[] = [];
   for (const b of blobs) {
     const near = d.candidates.find((k) => Math.hypot(k.x - b.x, k.y - b.y) <= c.holePx / 2);
     const seen = (near?.seen ?? 0) + 1;
     if (seen >= c.confirmFrames) {
-      hits.push({ x: b.x, y: b.y });
+      hits.push({ x: b.x, y: b.y, area: b.area, contrast: b.contrast });
       paint(ref, frame, b, dx, dy);
     } else {
       candidates.push({ x: b.x, y: b.y, seen });
     }
   }
   return { detector: { ...d, status, steady, candidates }, hits };
+}
+
+/** How much darker the blob is than the ring of picture just around it, in grey levels. */
+function contrastOf(
+  mask: Uint8Array,
+  frame: Grey,
+  b: { x: number; y: number; width: number; height: number },
+  dx: number,
+  dy: number,
+  maskWidth: number,
+): number {
+  const x0 = Math.floor(b.x - b.width / 2);
+  const x1 = Math.ceil(b.x + b.width / 2);
+  const y0 = Math.floor(b.y - b.height / 2);
+  const y1 = Math.ceil(b.y + b.height / 2);
+  let inside = 0,
+    insideN = 0,
+    ring = 0,
+    ringN = 0;
+  for (let y = y0 - 4; y <= y1 + 4; y++) {
+    for (let x = x0 - 4; x <= x1 + 4; x++) {
+      const fx = x + dx;
+      const fy = y + dy;
+      if (fx < 0 || fx >= frame.width || fy < 0 || fy >= frame.height) continue;
+      const v = frame.data[fy * frame.width + fx];
+      const within = x >= x0 && x <= x1 && y >= y0 && y <= y1;
+      if (within) {
+        if (mask[y * maskWidth + x]) {
+          inside += v;
+          insideN++;
+        }
+      } else if (x < x0 - 1 || x > x1 + 1 || y < y0 - 1 || y > y1 + 1) {
+        ring += v;
+        ringN++;
+      }
+    }
+  }
+  if (insideN === 0 || ringN === 0) return 0;
+  return ring / ringN - inside / insideN;
 }
 
 /** Copies the frame into the reference around a blob, so the hole becomes part of the background. */

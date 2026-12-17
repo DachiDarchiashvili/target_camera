@@ -179,6 +179,54 @@ describe('robustness', () => {
   });
 });
 
+describe('false alarms seen on the real camera', () => {
+  /** Light paper with analytic discs, so they can sit at fractional positions. */
+  function soft(
+    rnd: () => number,
+    discs: { x: number; y: number; r: number }[],
+    at: { x: number; y: number } = { x: 0, y: 0 },
+    shadow?: { x: number; y: number },
+  ): Grey {
+    const data = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        let v = 200 + rnd() * 12;
+        for (const d of discs) {
+          const dist = Math.hypot(x - at.x - d.x, y - at.y - d.y);
+          // One pixel of edge blur gives partial coverage, like a real lens.
+          v = Math.min(v, 200 - 160 * Math.max(0, Math.min(1, d.r - dist + 0.5)));
+        }
+        if (shadow) v -= 45 * Math.exp(-((x - shadow.x) ** 2 + (y - shadow.y) ** 2) / 18);
+        data[y * W + x] = Math.max(0, Math.min(255, v));
+      }
+    }
+    return { width: W, height: H, data };
+  }
+  // Fine dark detail, like the coils of a notebook spiral.
+  const coils = Array.from({ length: 7 }, (_, i) => ({ x: 8, y: 8 + i * 13, r: 2.5 }));
+
+  it('ignores fine detail that moves by less than a pixel', () => {
+    const rnd = noise(11);
+    let d = createDetector(defaultConfig(8));
+    for (let i = 0; i < d.config.referenceFrames; i++) d = step(d, soft(rnd, coils)).detector;
+    for (let i = 0; i < 30; i++) {
+      const r = step(d, soft(rnd, coils, { x: 0.6, y: 0.4 }));
+      d = r.detector;
+      expect(r.hits).toEqual([]);
+    }
+  });
+
+  it('ignores a soft shadow that is only a little darker than its surroundings', () => {
+    const rnd = noise(12);
+    let d = learned(rnd);
+    for (let i = 0; i < 12; i++) {
+      const r = step(d, soft(rnd, [], undefined, { x: 40, y: 50 }));
+      d = r.detector;
+      expect(r.hits).toEqual([]);
+    }
+  });
+});
+
 describe('gridFor', () => {
   it('sizes the grid so a 6.5 mm hole is about 8 px', () => {
     expect(gridFor(105, 140, 6.5)).toEqual({ width: 129, height: 172 });

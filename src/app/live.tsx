@@ -9,13 +9,21 @@ import { Screen } from '@/components/Screen';
 import { TargetView, targetViewSize } from '@/components/TargetView';
 import { TouchSurface } from '@/components/TouchSurface';
 import { Colors, Fonts } from '@/constants/theme';
-import { caliberName } from '@/domain/calibers';
+import { bulletMm, caliberName } from '@/domain/calibers';
 import type { Point } from '@/domain/geometry';
 import { groupHits } from '@/domain/grouping';
 import { pickHit } from '@/domain/hits';
 import { warpFor } from '@/domain/calibration';
 import { useCapture } from '@/hooks/useCapture';
+import { useDetection } from '@/hooks/useDetection';
 import { useAppStore } from '@/store/AppStore';
+
+const DETECTION_TEXT = {
+  off: 'starting detection',
+  learning: 'learning the clean target',
+  watching: 'watching for holes',
+  paused: 'paused, something moved',
+} as const;
 
 const HIT_RADIUS = 22;
 const ZOOM = 2.5;
@@ -32,6 +40,14 @@ export default function LiveScreen() {
   const { setup, calibration, log, perGroup } = state;
   // A real camera: the target cut out of the picture and straightened, refreshed about twice a second.
   const photo = useCapture(camera, calibration ? warpFor(calibration) : undefined, 600);
+  // Holes are found on the real camera; clearing the board starts a fresh reference picture.
+  const detection = useDetection(
+    camera,
+    calibration,
+    setup ? bulletMm(setup.caliberId, setup.customMm) : null,
+    state.strings.length,
+    (point) => dispatch({ type: 'hitAdded', point }),
+  );
   if (!setup || !calibration) return <Redirect href="/" />;
 
   const maxSize = Math.min(window.width - 32, 480, window.height * 0.45);
@@ -74,7 +90,7 @@ export default function LiveScreen() {
             <Text accessibilityRole="header" style={styles.title}>
               {setup.distanceM} m · {caliberName(setup.caliberId, setup.customMm)}
             </Text>
-            <Text style={styles.status}>{camera.capture ? '● Live video · hits simulated' : '● Simulated'}</Text>
+            <Text style={styles.status}>{camera.capture ? `● Live video · ${DETECTION_TEXT[detection.status]}` : '● Simulated'}</Text>
           </View>
           <Pressable accessibilityRole="button" android_ripple={{ color: Colors.borderStrong }} onPress={() => router.push('/sessions')} style={styles.link}>
             <Text style={styles.linkText}>Sessions</Text>
@@ -125,7 +141,7 @@ export default function LiveScreen() {
       )}
       <View style={styles.hintRow}>
         <Text style={styles.hint}>{hint}</Text>
-        <Button label="Test shot" onPress={camera.fireTestShot} />
+        {!camera.capture && <Button label="Test shot" onPress={camera.fireTestShot} />}
       </View>
       {hits.length === 0 && <Text style={styles.empty}>No hits yet. Shoot when the range is clear.</Text>}
       {groups.map((g) => (

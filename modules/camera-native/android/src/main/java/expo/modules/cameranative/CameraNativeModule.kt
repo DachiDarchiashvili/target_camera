@@ -67,6 +67,26 @@ class CameraNativeModule : Module() {
       }
     }
 
+    // The straightened target as raw 8-bit grey, for finding bullet holes.
+    AsyncFunction("captureGray") { src: List<Double>, dst: List<Double>, outWidth: Int, outHeight: Int, promise: Promise ->
+      val current = stream
+      if (current == null) {
+        promise.reject("E_VIDEO", "The video has not started", null)
+        return@AsyncFunction
+      }
+      current.captureGray(
+        src.map { it.toFloat() }.toFloatArray(),
+        dst.map { it.toFloat() }.toFloatArray(),
+        outWidth,
+        outHeight,
+      ) { result ->
+        result.fold(
+          { bytes -> promise.resolve(bytes) },
+          { error -> promise.reject("E_VIDEO", error.message ?: "No picture", error) },
+        )
+      }
+    }
+
     OnDestroy {
       stream?.stop()
       stream = null

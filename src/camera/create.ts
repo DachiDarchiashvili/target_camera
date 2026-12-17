@@ -13,7 +13,7 @@ const randomId = () =>
 
 /**
  * Finds, logs in to and plays a real camera where the native module is built in.
- * Hits stay simulated until detection exists, and everywhere else (Expo Go) so does everything.
+ * Without the native module (Expo Go) everything is simulated.
  */
 export function createCamera(): SimulatedCamera {
   const simulated = createSimulatedCamera();
@@ -46,6 +46,14 @@ export function createCamera(): SimulatedCamera {
         { kind: 'manual', address, credentials: username ? { username, password } : null },
         on,
       ),
+    captureGray: async (warp: Warp) => {
+      const bytes = await native.captureGray(warp.src, warp.dst, warp.outWidth, warp.outHeight);
+      const data = new Uint8Array(bytes);
+      if (data.length !== warp.outWidth * warp.outHeight) {
+        throw new Error('The camera sent a grey picture of the wrong size');
+      }
+      return { width: warp.outWidth, height: warp.outHeight, data };
+    },
     capture: (warp?: Warp) =>
       native.captureFrame(warp?.src ?? [], warp?.dst ?? [], warp?.outWidth ?? 0, warp?.outHeight ?? 0),
   };

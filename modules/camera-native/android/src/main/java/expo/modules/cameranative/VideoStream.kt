@@ -62,10 +62,20 @@ class VideoStream(
     val done: (Result<CapturedFile>) -> Unit,
   )
 
+  /** A request for the straightened target as raw 8-bit grey, row by row. */
+  class GrayRequest(
+    val src: FloatArray,
+    val dst: FloatArray,
+    val outWidth: Int,
+    val outHeight: Int,
+    val done: (Result<ByteArray>) -> Unit,
+  )
+
   data class CapturedFile(val path: String, val width: Int, val height: Int)
 
   // Every screen that wants a picture waits here, and the next picture answers all of them.
   private val pending = java.util.concurrent.CopyOnWriteArrayList<Request>()
+  private val grayPending = java.util.concurrent.CopyOnWriteArrayList<GrayRequest>()
 
   /** Must be called on the main thread. [done] runs once, on the main thread. */
   fun start(url: String, expectedWidth: Int, expectedHeight: Int, done: (Result<Pair<Int, Int>>) -> Unit) {
@@ -130,6 +140,11 @@ class VideoStream(
         val size = Pair(image.width, image.height)
         main.post { onStarted?.invoke(Result.success(size)); onStarted = null }
       }
+      if (grayPending.isNotEmpty()) {
+        val waitingGray = grayPending.toList()
+        grayPending.removeAll(waitingGray)
+        for (request in waitingGray) request.done(runCatching { toGray(image, request) })
+      }
       if (pending.isEmpty()) return
       val waiting = pending.toList()
       pending.removeAll(waiting)
@@ -157,6 +172,66 @@ class VideoStream(
         request.done(Result.failure(IllegalStateException("No new picture arrived from the camera")))
       }
     }, CAPTURE_MS)
+  }
+
+  /** Asks for the next picture as raw grey bytes. [done] runs on the frame thread. */
+  fun captureGray(src: FloatArray, dst: FloatArray, outWidth: Int, outHeight: Int, done: (Result<ByteArray>) -> Unit) {
+    if (!started) {
+      done(Result.failure(IllegalStateException("The video has not started")))
+      return
+    }
+    if (outWidth <= 0 || outHeight <= 0 || outWidth * outHeight > MAX_GRAY_PIXELS) {
+      done(Result.failure(IllegalArgumentException("The grey picture size is not usable")))
+      return
+    }
+    val request = GrayRequest(src, dst, outWidth, outHeight, done)
+    grayPending.add(request)
+    workerHandler.postDelayed({
+      if (grayPending.remove(request)) {
+        request.done(Result.failure(IllegalStateException("No new picture arrived from the camera")))
+      }
+    }, CAPTURE_MS)
+  }
+
+  /**
+   * The target as grey bytes. Each output pixel averages a 3x3 grid of samples from the luma plane,
+   * so a big target squeezed into a small grid does not alias. With no warp the whole frame is used.
+   */
+  private fun toGray(image: Image, r: GrayRequest): ByteArray {
+    val w = image.width
+    val h = image.height
+    val ow = r.outWidth
+    val oh = r.outHeight
+    val warp = r.src.size == 8 && r.dst.size == 8
+    val src = if (warp) r.src else floatArrayOf(0f, 0f, w.toFloat(), 0f, w.toFloat(), h.toFloat(), 0f, h.toFloat())
+    val dst = if (warp) r.dst else floatArrayOf(0f, 0f, ow.toFloat(), 0f, ow.toFloat(), oh.toFloat(), 0f, oh.toFloat())
+    // Maps a point of the flat output back to the camera picture.
+    val matrix = Matrix()
+    if (!matrix.setPolyToPoly(dst, 0, src, 0, 4)) throw IllegalArgumentException("The target corners do not make a shape")
+    val m = FloatArray(9)
+    matrix.getValues(m)
+    val plane = image.planes[0]
+    val buffer = plane.buffer
+    val stride = plane.rowStride
+    val out = ByteArray(ow * oh)
+    val steps = 3
+    for (oy in 0 until oh) {
+      for (ox in 0 until ow) {
+        var sum = 0
+        for (sy in 0 until steps) {
+          for (sx in 0 until steps) {
+            val x = ox + (sx + 0.5f) / steps
+            val y = oy + (sy + 0.5f) / steps
+            val d = m[6] * x + m[7] * y + m[8]
+            val px = ((m[0] * x + m[1] * y + m[2]) / d).toInt().coerceIn(0, w - 1)
+            val py = ((m[3] * x + m[4] * y + m[5]) / d).toInt().coerceIn(0, h - 1)
+            sum += buffer.get(py * stride + px).toInt() and 0xFF
+          }
+        }
+        out[oy * ow + ox] = (sum / (steps * steps)).toByte()
+      }
+    }
+    return out
   }
 
   private fun save(jpeg: ByteArray, imageWidth: Int, imageHeight: Int, request: Request): CapturedFile {
@@ -231,6 +306,8 @@ class VideoStream(
     reader = null
     pending.toList().forEach { it.done(Result.failure(IllegalStateException("The video stopped"))) }
     pending.clear()
+    grayPending.toList().forEach { it.done(Result.failure(IllegalStateException("The video stopped"))) }
+    grayPending.clear()
     worker.quitSafely()
     cacheDir.listFiles()?.forEach { it.delete() }
   }
@@ -239,5 +316,6 @@ class VideoStream(
     const val FIRST_FRAME_MS = 15000L
     const val CAPTURE_MS = 4000L
     const val KEEP_FILES = 3
+    const val MAX_GRAY_PIXELS = 400 * 400
   }
 }

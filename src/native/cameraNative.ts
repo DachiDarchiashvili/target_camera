@@ -19,6 +19,11 @@ type CameraNative = {
     outWidth: number,
     outHeight: number,
   ): Promise<{ uri: string; width: number; height: number }>;
+  /**
+   * The next frame as raw 8-bit grey, `outWidth × outHeight` bytes row by row. Same warp rules as
+   * `captureFrame`; with no warp the whole frame is scaled to the output size.
+   */
+  captureGray(src: number[], dst: number[], outWidth: number, outHeight: number): Promise<Uint8Array>;
 };
 
 /** Null where the native module is not built in, such as Expo Go. */
