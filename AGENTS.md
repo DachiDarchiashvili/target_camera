@@ -28,6 +28,6 @@ APIs change between SDK versions — never guess from memory.
 - `StyleSheet.create` for all styles — no inline style objects except for truly dynamic values
 - Prefer `Pressable` with `android_ripple` over `TouchableOpacity` for interactive elements
 - Use `SafeAreaView` / `useSafeAreaInsets` from `react-native-safe-area-context` for edge-to-edge layout
-- OLED-black background (`#000000`) saves battery on Android AMOLED screens
+- Dark theme from the design; colours live in `src/constants/theme.ts`
 - Keep business logic in plain TypeScript modules under `src/`, with no React dependencies
 - Screens go in `src/app/`, shared components in `src/components/`, theme tokens in `src/constants/theme.ts`
