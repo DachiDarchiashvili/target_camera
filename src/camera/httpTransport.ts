@@ -13,6 +13,7 @@ export const httpTransport: Transport = async (url, body) => {
       method: 'POST',
       headers: { 'Content-Type': 'application/soap+xml; charset=utf-8' },
       body,
+      redirect: 'error',
       signal: controller.signal,
     });
     // fetch follows redirects, and the login must never go to a host the user did not pick.

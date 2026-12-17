@@ -112,7 +112,11 @@ export function createConnector({ probe, env }: Deps): Connector {
           return;
         }
         // The first answer for a camera wins, so a later look-alike cannot take its place.
-        const devices = [...new Map(replies.flatMap(parseProbeMatches).reverse().map((d) => [d.id, d])).values()].reverse();
+        const byId = new Map<string, DiscoveredDevice>();
+        for (const device of replies.flatMap(parseProbeMatches)) {
+          if (!byId.has(device.id)) byId.set(device.id, device);
+        }
+        const devices = [...byId.values()];
         if (devices.length === 0) {
           emit({
             id: 'discover',

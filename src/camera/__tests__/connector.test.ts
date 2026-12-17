@@ -100,6 +100,15 @@ describe('automatic connection', () => {
     expect(last.detail).toContain('192.168.1.64');
   });
 
+  it('keeps the first answer for each camera when later ones claim the same id', async () => {
+    const other = (host: string) => fx.probeMatches(`http://${host}/onvif/device_service`, '');
+    const { connector, posted } = setup({
+      probe: async () => [fx.defaultProbeMatches, other('10.9.9.9'), other('10.8.8.8')],
+    });
+    await run(connector, { kind: 'auto', credentials: null });
+    expect(posted[0]).toBe('http://192.168.1.64:80/onvif/device_service');
+  });
+
   it('asks again, with a different message, after a wrong password', async () => {
     const { connector } = setup({ loginOk: () => false });
     const last = lastOf(await run(connector, { kind: 'auto', credentials: { username: 'admin', password: 'no' } }));
