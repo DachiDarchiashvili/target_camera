@@ -145,7 +145,13 @@ export default function LiveScreen() {
           <View style={styles.row}>
             <Button flex={1} label="Aim" onPress={() => { deselect(); setMode('aim'); }} />
             <Button flex={1.3} label="Recalibrate" onPress={() => { deselect(); router.push('/calibrate/position'); }} />
-            <Button flex={1.6} variant="primary" label="Sight" onPress={() => router.push('/sight')} />
+            <Button
+              flex={1.6}
+              variant="primary"
+              label="Sight"
+              // The sight view keeps this exact picture, so what you see there is what was on screen here.
+              onPress={() => router.push({ pathname: '/sight', params: photo.uri ? { photo: photo.uri } : {} })}
+            />
           </View>
         </>
       }

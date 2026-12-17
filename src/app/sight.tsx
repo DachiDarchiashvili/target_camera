@@ -1,4 +1,4 @@
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Circle, Path } from 'react-native-svg';
 
@@ -20,6 +20,8 @@ const MOA_OPTIONS = optionsFor('moa');
 export default function SightScreen() {
   const { state, dispatch, camera } = useAppStore();
   const window = useWindowDimensions();
+  // The picture that was on the live screen when Sight was pressed. It is never refreshed here.
+  const { photo } = useLocalSearchParams<{ photo?: string }>();
   const { setup, calibration, log, perGroup, aims, click } = state;
   if (!setup || !calibration) return <Redirect href="/" />;
 
@@ -50,7 +52,7 @@ export default function SightScreen() {
   return (
     <Screen
       title="Sight correction"
-      subtitle={`Group ${group.number} · ${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'} · ${setup.distanceM} m · Simulated`}
+      subtitle={`Group ${group.number} · ${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'} · ${setup.distanceM} m · ${photo ? 'Frozen camera frame' : 'Simulated'}`}
       footer={back}
     >
       <View style={{ width, height, alignSelf: 'center' }} accessible accessibilityLabel={`Group centre is ${text.miss} of the aim point.`}>
@@ -58,8 +60,8 @@ export default function SightScreen() {
           calibration={calibration}
           scene={camera.scene}
           maxSize={maxSize}
-          hits={group.hits}
-          firstNumber={(group.number - 1) * perGroup + 1}
+          hits={log.hits}
+          photo={photo ?? null}
         >
           <Path d={`M${from.x} ${from.y}L${to.x} ${to.y}`} stroke={Colors.accent} strokeWidth={3} strokeDasharray="6 4" />
           <Circle cx={from.x} cy={from.y} r={9} fill="none" stroke={Colors.accent} strokeWidth={2} />
