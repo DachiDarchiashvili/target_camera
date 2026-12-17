@@ -85,7 +85,8 @@ four known points accurately. The blue 5 cm tape mark is therefore not needed
 (see [open questions](#open-questions)).
 
 1. The app captures one still frame.
-2. The user picks a shape: square, rectangle or circle.
+2. The user picks a shape: square, rectangle, circle, or a person silhouette
+   (square-cornered or rounded).
 3. The user drags the shape over the target and warps it with four handles,
    using a magnifier.
 4. The user enters width and height in centimetres.
@@ -95,6 +96,10 @@ four known points accurately. The blue 5 cm tape mark is therefore not needed
 - Square and rectangle: handles go on the four corners.
 - Circle: handles go on the top, right, bottom and left edge points. Small marks
   there improve accuracy.
+- Person silhouette (two types: all right angles, or round head and shoulders):
+  handles go on the four corners of the box around the figure, and the figure's
+  outline is drawn inside the box to line it up. The user enters the box's width
+  and height.
 - Perspective correction does not remove lens curve. Keep the target near the
   centre of the picture, and test accuracy with a measured grid.
 - Calibration is saved and can be reused if the camera has not moved.

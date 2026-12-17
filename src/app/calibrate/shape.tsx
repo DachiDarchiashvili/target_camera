@@ -12,8 +12,9 @@ import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { TouchSurface } from '@/components/TouchSurface';
 import { Colors } from '@/constants/theme';
-import { defaultHandles, moveHandle, targetPoints, type Shape } from '@/domain/calibration';
+import { defaultHandles, isSilhouette, moveHandle, targetPoints, type Shape } from '@/domain/calibration';
 import { applyHomography, distance, homographyFrom, type Point, type Quad } from '@/domain/geometry';
+import { silhouetteOutline } from '@/domain/silhouette';
 import { useCapture } from '@/hooks/useCapture';
 import { useAppStore } from '@/store/AppStore';
 
@@ -22,6 +23,10 @@ const SHAPES: { value: Shape; label: string }[] = [
   { value: 'rectangle', label: 'Rectangle' },
   { value: 'circle', label: 'Circle' },
 ];
+const PERSON_SHAPES: { value: Shape; label: string }[] = [
+  { value: 'silhouetteSquare', label: 'Person, square' },
+  { value: 'silhouetteRound', label: 'Person, rounded' },
+];
 const CORNERS = fromDesign([[82, 66], [276, 44], [294, 272], [78, 226]]);
 const EDGES = fromDesign([[172, 58], [270, 143], [184, 252], [84, 156]]);
 const defaults = (shape: Shape) => (shape === 'circle' ? EDGES : CORNERS);
@@ -29,8 +34,13 @@ const defaults = (shape: Shape) => (shape === 'circle' ? EDGES : CORNERS);
 const GRAB_RADIUS = 34;
 const LOUPE = 110;
 
-/** The outline through the handles: a quadrilateral, or a circle seen in perspective. */
+/** The outline through the handles: a quadrilateral, a circle seen in perspective, or a person inside the box. */
 function outline(shape: Shape, handles: Quad): Point[] {
+  if (isSilhouette(shape)) {
+    // The figure is drawn inside the box the four handles make.
+    const toFrame = homographyFrom(targetPoints(shape, 1, 1), handles)!;
+    return silhouetteOutline(shape).map((p) => applyHomography(toFrame, p));
+  }
   if (shape !== 'circle') return handles;
   const toFrame = homographyFrom(targetPoints('circle', 1, 1), handles)!;
   return ringPoints({ x: 0.5, y: 0.5 }, 0.5).map((p) => applyHomography(toFrame, p));
@@ -59,7 +69,10 @@ export default function ShapeScreen() {
   const pickShape = (next: Shape) => {
     setShape(next);
     // Square and rectangle share corner handles, so switching between them keeps the work.
-    if ((next === 'circle') !== (shape === 'circle')) setHandles(startHandles(next));
+    // Circles use edge handles and people a tall box, so those start over; the rest keep their handles.
+    if ((next === 'circle') !== (shape === 'circle') || isSilhouette(next) !== isSilhouette(shape)) {
+      setHandles(startHandles(next));
+    }
   };
   const grab = (p: Point) => {
     const touch = toFrame(p);
@@ -74,6 +87,17 @@ export default function ShapeScreen() {
   const held = drag === null ? null : handles[drag];
   const overlay = (
     <G>
+      {isSilhouette(shape) && (
+        // The box the handles make, since the figure only touches it in a few places.
+        <Polygon
+          points={svgPoints(handles)}
+          fill="none"
+          stroke={Colors.accent}
+          strokeOpacity={0.55}
+          strokeWidth={1.5 / scale}
+          strokeDasharray={`${8 / scale} ${6 / scale}`}
+        />
+      )}
       <Polygon
         points={svgPoints(outline(shape, handles))}
         fill={Colors.accent}
@@ -100,7 +124,9 @@ export default function ShapeScreen() {
       title="Match the target"
       subtitle={`${real ? 'Live camera.' : 'Simulated camera.'} ${shape === 'circle'
         ? 'Drag the handles onto the top, right, bottom and left edges.'
-        : 'Pick a shape, then drag each handle onto a corner.'}`}
+        : isSilhouette(shape)
+          ? 'Drag the corners of the box until the figure sits on the target: top of the head, the shoulders, the bottom edge.'
+          : 'Pick a shape, then drag each handle onto a corner.'}`}
       footer={
         <View style={styles.row}>
           <Button flex={1} label="Retake frame" onPress={() => { photo.retake(); setHandles(startHandles(shape)); }} />
@@ -117,6 +143,7 @@ export default function ShapeScreen() {
       }
     >
       <Segmented options={SHAPES} value={shape} onChange={pickShape} />
+      <Segmented options={PERSON_SHAPES} value={shape} onChange={pickShape} />
       {photo.error && <Text style={styles.error}>{photo.error}</Text>}
       <View style={{ width, alignSelf: 'center' }}>
         <TouchSurface

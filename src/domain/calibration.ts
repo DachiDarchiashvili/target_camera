@@ -9,8 +9,13 @@ import {
   type Quad,
   type Size,
 } from './geometry';
+import type { SilhouetteKind } from './silhouette';
 
-export type Shape = 'square' | 'rectangle' | 'circle';
+export type Shape = 'square' | 'rectangle' | 'circle' | 'silhouetteSquare' | 'silhouetteRound';
+
+/** A person-shaped target: its handles go on the corners of the box around the figure. */
+export const isSilhouette = (shape: Shape): shape is SilhouetteKind =>
+  shape === 'silhouetteSquare' || shape === 'silhouetteRound';
 
 /** Handles are in frame pixels: corners TL, TR, BR, BL, or for a circle top, right, bottom, left. */
 export type Calibration = { shape: Shape; handles: Quad; widthCm: number; heightCm: number };
@@ -74,6 +79,19 @@ export function warpFor(c: Calibration, longSidePx = 900): Warp {
 
 /** Handles for a first try: a box in the middle of the frame, half the short side. */
 export function defaultHandles(shape: Shape, frame: Size): Quad {
+  if (isSilhouette(shape)) {
+    // A person is taller than wide.
+    const height = Math.min(frame.width, frame.height) * 0.7;
+    const width = height * 0.6;
+    const left = (frame.width - width) / 2;
+    const top = (frame.height - height) / 2;
+    return [
+      { x: left, y: top },
+      { x: left + width, y: top },
+      { x: left + width, y: top + height },
+      { x: left, y: top + height },
+    ];
+  }
   const side = Math.min(frame.width, frame.height) / 2;
   const left = (frame.width - side) / 2;
   const top = (frame.height - side) / 2;

@@ -96,3 +96,20 @@ describe('positioning guides', () => {
     });
   });
 });
+
+describe('person silhouettes', () => {
+  it.each(['silhouetteSquare', 'silhouetteRound'] as const)('%s uses the four corners of its box', (shape) => {
+    expect(targetPoints(shape, 450, 750)).toEqual([
+      { x: 0, y: 0 }, { x: 450, y: 0 }, { x: 450, y: 750 }, { x: 0, y: 750 },
+    ]);
+  });
+
+  it('starts as a tall box in the middle of the frame', () => {
+    const frame = { width: 2560, height: 1440 };
+    const [tl, tr, br] = defaultHandles('silhouetteRound', frame);
+    expect(br.y - tr.y).toBeCloseTo(1440 * 0.7);
+    expect((tr.x - tl.x) / (br.y - tr.y)).toBeCloseTo(0.6);
+    expect((tl.x + tr.x) / 2).toBeCloseTo(1280);
+    expect((tr.y + br.y) / 2).toBeCloseTo(720);
+  });
+});

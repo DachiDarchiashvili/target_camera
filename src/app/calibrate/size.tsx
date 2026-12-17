@@ -9,7 +9,7 @@ import { Screen } from '@/components/Screen';
 import { TargetView } from '@/components/TargetView';
 import { Colors, Fonts } from '@/constants/theme';
 import { bulletMm } from '@/domain/calibers';
-import { MIN_PIXELS_PER_HOLE, pixelsPerHole, warpFor, type Calibration, type Shape } from '@/domain/calibration';
+import { isSilhouette, MIN_PIXELS_PER_HOLE, pixelsPerHole, warpFor, type Calibration, type Shape } from '@/domain/calibration';
 import type { Quad } from '@/domain/geometry';
 import { parsePositive } from '@/domain/input';
 import { useCapture } from '@/hooks/useCapture';
@@ -71,7 +71,7 @@ export default function SizeScreen() {
     <Screen
       header={<ProgressHeader step={2} />}
       title="Real size"
-      subtitle={`${camera.capture ? 'Live camera.' : 'Simulated camera.'} Measure the outlined area and enter it.`}
+      subtitle={`${camera.capture ? 'Live camera.' : 'Simulated camera.'} ${isSilhouette(params.shape ?? 'square') ? 'Measure the box around the figure, from shoulder to shoulder and from the top of the head to the bottom, and enter it.' : 'Measure the outlined area and enter it.'}`}
       footer={
         <View style={styles.row}>
           <Button flex={1} label="Adjust shape" onPress={() => router.back()} />

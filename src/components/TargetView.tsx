@@ -3,9 +3,10 @@ import Svg, { Circle, G, Image as SvgImage, Path, Polygon, Rect, Text as SvgText
 
 import { ringPoints, type Scene } from '@/camera/scene';
 import { Colors, Fonts } from '@/constants/theme';
-import { frameToTarget, type Calibration } from '@/domain/calibration';
+import { frameToTarget, isSilhouette, type Calibration } from '@/domain/calibration';
 import { applyHomography, compose, type Point } from '@/domain/geometry';
 import type { Hit } from '@/domain/hits';
+import { silhouetteOutline } from '@/domain/silhouette';
 
 import { svgPoints } from './FrameView';
 
@@ -67,6 +68,16 @@ export function TargetView({
           />
         ))}
         </>
+      )}
+      {isSilhouette(calibration.shape) && (
+        <Polygon
+          points={svgPoints(silhouetteOutline(calibration.shape).map((p) => ({ x: p.x * width, y: p.y * height })))}
+          fill="none"
+          stroke={Colors.accent}
+          strokeOpacity={0.8}
+          strokeWidth={2}
+          strokeDasharray="8 5"
+        />
       )}
       <Path d={`M${centre.x - 14} ${centre.y}h28M${centre.x} ${centre.y - 14}v28`} stroke="#fff" strokeWidth={1.5} />
       {hits.map((hit, i) => {
