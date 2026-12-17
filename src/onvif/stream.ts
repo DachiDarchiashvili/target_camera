@@ -4,5 +4,5 @@ import type { Credentials } from './security';
 export function withCredentials(uri: string, credentials: Credentials | null): string {
   if (!credentials) return uri;
   const login = `${encodeURIComponent(credentials.username)}:${encodeURIComponent(credentials.password)}`;
-  return uri.replace(/^(\w+:\/\/)(?:[^@/]*@)?/, `$1${login}@`);
+  return uri.replace(/^(\w+:\/\/)(?:[^@/?#\\]*@)?/, `$1${login}@`);
 }

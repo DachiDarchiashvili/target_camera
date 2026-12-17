@@ -13,4 +13,12 @@ describe('withCredentials', () => {
     expect(withCredentials('rtsp://h/x', null)).toBe('rtsp://h/x');
     expect(withCredentials('rtsp://old:pw@h/x', { username: 'a', password: 'b' })).toBe('rtsp://a:b@h/x');
   });
+
+  it.each(['rtsp://h?a@evil/x', 'rtsp://h#a@evil/x', 'rtsp://h\\a@evil/x'])(
+    'does not mistake the rest of the address for a login: %s',
+    (uri) => {
+      const out = withCredentials(uri, { username: 'a', password: 'b' });
+      expect(out.startsWith('rtsp://a:b@h')).toBe(true);
+    },
+  );
 });

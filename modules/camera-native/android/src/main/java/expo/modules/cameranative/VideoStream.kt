@@ -32,9 +32,15 @@ import java.io.FileOutputStream
 @OptIn(UnstableApi::class)
 class VideoStream(
   private val context: Context,
-  private val cacheDir: File,
+  cacheRoot: File,
   private val network: Network?,
 ) {
+  // Frames live in their own folder so they can be cleaned up without touching anything else.
+  private val cacheDir = File(cacheRoot, "camera-frames").apply {
+    mkdirs()
+    listFiles()?.forEach { it.delete() }
+  }
+  private val saved = ArrayDeque<File>()
   private val main = Handler(Looper.getMainLooper())
   private val worker = HandlerThread("camera-frames").apply { start() }
   private val workerHandler = Handler(worker.looper)
@@ -144,6 +150,21 @@ class VideoStream(
   private fun save(image: Image, request: Request): CapturedFile {
     val jpeg = toJpeg(image)
     val file = File.createTempFile("frame", ".jpg", cacheDir)
+    try {
+      return write(file, jpeg, image, request)
+    } catch (e: Exception) {
+      file.delete()
+      throw e
+    } finally {
+      // Only the newest few pictures are kept; the screens show the latest one.
+      synchronized(saved) {
+        saved.addLast(file)
+        while (saved.size > KEEP_FILES) saved.removeFirst().delete()
+      }
+    }
+  }
+
+  private fun write(file: File, jpeg: ByteArray, image: Image, request: Request): CapturedFile {
     if (request.src.size != 8 || request.dst.size != 8 || request.outWidth <= 0) {
       FileOutputStream(file).use { it.write(jpeg) }
       return CapturedFile(file.absolutePath, image.width, image.height)
@@ -200,10 +221,12 @@ class VideoStream(
     pending?.done?.invoke(Result.failure(IllegalStateException("The video stopped")))
     pending = null
     worker.quitSafely()
+    cacheDir.listFiles()?.forEach { it.delete() }
   }
 
   private companion object {
     const val FIRST_FRAME_MS = 15000L
     const val CAPTURE_MS = 4000L
+    const val KEEP_FILES = 3
   }
 }
