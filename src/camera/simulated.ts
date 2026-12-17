@@ -1,0 +1,66 @@
+import { applyHomography, type Point, type Quad } from '@/domain/geometry';
+
+import { createScene, type Scene } from './scene';
+import type { CameraSource, StepUpdate } from './types';
+
+/** The design draws the frame 350 wide; the camera's frame is 2560 wide. */
+export const DESIGN_SCALE = 2560 / 350;
+
+export const fromDesign = (points: [number, number][]): Quad =>
+  points.map(([x, y]) => ({ x: x * DESIGN_SCALE, y: y * DESIGN_SCALE })) as Quad;
+
+export type SimulatedCamera = CameraSource & { scene: Scene; fireTestShot(): void };
+
+const videoSteps: StepUpdate[] = [
+  { id: 'video', status: 'working', detail: 'Waiting for the first frames' },
+  { id: 'video', status: 'done', detail: 'Frames are coming in' },
+];
+
+const automaticSteps: StepUpdate[] = [
+  { id: 'saved', status: 'working', detail: 'Checking 192.168.1.64' },
+  { id: 'saved', status: 'failed', detail: '192.168.1.64 did not respond' },
+  { id: 'discover', status: 'working', detail: 'Looking for ONVIF cameras…' },
+  { id: 'discover', status: 'done', detail: 'Camera found' },
+  ...videoSteps,
+];
+
+export function createSimulatedCamera({
+  stepMs = 1200,
+  random = Math.random,
+}: { stepMs?: number; random?: () => number } = {}): SimulatedCamera {
+  const scene = createScene(fromDesign([[82, 66], [276, 44], [294, 272], [62, 236]]));
+  const listeners = new Set<(p: Point) => void>();
+
+  // A "working" update shows at once; its outcome follows one step later.
+  const play = (steps: StepUpdate[], on: (u: StepUpdate) => void) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const run = (i: number) => {
+      const update = steps[i];
+      if (!update) return;
+      on(update);
+      const next = () => run(i + 1);
+      if (update.status === 'working') timer = setTimeout(next, stepMs);
+      else next();
+    };
+    run(0);
+    return () => clearTimeout(timer);
+  };
+
+  return {
+    frame: { width: 2560, height: 2780 },
+    scene,
+    connect: (on) => play(automaticSteps, on),
+    connectManual: (_details, on) => play(videoSteps, on),
+    onHit(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    fireTestShot() {
+      const scatter = () => (random() - 0.5) * 0.1;
+      const point = applyHomography(scene.toFrame, { x: 0.62 + scatter(), y: 0.66 + scatter() });
+      listeners.forEach((l) => l(point));
+    },
+  };
+}
