@@ -47,7 +47,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
     paddingVertical: 8,
   },
   primary: { backgroundColor: Colors.accent, borderColor: Colors.accent },

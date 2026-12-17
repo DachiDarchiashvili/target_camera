@@ -6,6 +6,15 @@ and React 19. It uses Expo Router for file-based navigation.
 
 See [the requirements](docs/requirements.md) for what the app is meant to do.
 
+## What works today
+
+The camera is simulated. The screens, perspective correction, grouping, MOA and
+sight clicks are real; there is no network discovery, video or hit detection.
+
+To try it: wait for the connection steps, enter the distance, drag the handles
+onto the target's corners, enter the size, then press **Test shot** on the live
+view. Nothing is kept after the app closes, and image sharing is not built yet.
+
 ## Run on Android
 
 Install Node.js and npm, then start an Android emulator or connect an Android
