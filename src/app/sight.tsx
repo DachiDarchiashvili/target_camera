@@ -6,21 +6,21 @@ import { Button } from '@/components/Button';
 import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { TargetView, targetViewSize } from '@/components/TargetView';
-import { TouchSurface } from '@/components/TouchSurface';
 import { Colors, Fonts } from '@/constants/theme';
 import { groupHits, sightGroup } from '@/domain/grouping';
-import { sightCorrection, type ClickUnit } from '@/domain/sight';
+import { aimForShot, CLICK_PRESETS, clickLabel, sightCorrection } from '@/domain/sight';
+import { describeCorrection } from '@/domain/sightText';
 import { useAppStore } from '@/store/AppStore';
 
-const UNITS: { value: ClickUnit; label: string }[] = [
-  { value: 'moa', label: '1/4 MOA' },
-  { value: 'mrad', label: '0.1 MRAD' },
-];
+const optionsFor = (unit: 'mrad' | 'moa') =>
+  CLICK_PRESETS.filter((c) => c.unit === unit).map((c) => ({ value: `${c.unit}-${c.value}`, label: clickLabel(c) }));
+const MRAD_OPTIONS = optionsFor('mrad');
+const MOA_OPTIONS = optionsFor('moa');
 
 export default function SightScreen() {
   const { state, dispatch, camera } = useAppStore();
   const window = useWindowDimensions();
-  const { setup, calibration, log, perGroup, clickUnit } = state;
+  const { setup, calibration, log, perGroup, aims, click } = state;
   if (!setup || !calibration) return <Redirect href="/" />;
 
   const back = <Button variant="primary" label="Back to live view" onPress={() => router.back()} />;
@@ -35,8 +35,15 @@ export default function SightScreen() {
 
   const maxSize = Math.min(window.width - 60, 420, window.height * 0.4);
   const { width, height, scale } = targetViewSize(calibration, maxSize);
-  const aim = state.aim ?? { x: calibration.widthCm * 5, y: calibration.heightCm * 5 };
-  const result = sightCorrection(group.centre, aim, setup.distanceM, clickUnit);
+  // The aim this group was shot at, set before its first shot.
+  const centre = { x: calibration.widthCm * 5, y: calibration.heightCm * 5 };
+  const aim = aimForShot(aims, (group.number - 1) * perGroup, centre);
+  const result = sightCorrection(group.centre, aim, setup.distanceM, click);
+  const text = describeCorrection(result, click);
+  const pick = (key: string) => {
+    const next = CLICK_PRESETS.find((c) => `${c.unit}-${c.value}` === key);
+    if (next) dispatch({ type: 'clickSet', click: next });
+  };
   const from = { x: aim.x * scale, y: aim.y * scale };
   const to = { x: group.centre.x * scale, y: group.centre.y * scale };
 
@@ -46,12 +53,7 @@ export default function SightScreen() {
       subtitle={`Group ${group.number} · ${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'} · ${setup.distanceM} m · Simulated`}
       footer={back}
     >
-      <TouchSurface
-        width={width}
-        height={height}
-        label={`Tap to set the aim point. Group centre is ${describe(result.right, result.low)} of it.`}
-        onTap={(p) => dispatch({ type: 'aimSet', point: { x: p.x / scale, y: p.y / scale } })}
-      >
+      <View style={{ width, height, alignSelf: 'center' }} accessible accessibilityLabel={`Group centre is ${text.miss} of the aim point.`}>
         <TargetView
           calibration={calibration}
           scene={camera.scene}
@@ -64,27 +66,25 @@ export default function SightScreen() {
           <Path d={`M${from.x - 14} ${from.y}h28M${from.x} ${from.y - 14}v28`} stroke={Colors.accent} strokeWidth={2} />
           <Circle cx={to.x} cy={to.y} r={7} fill={Colors.accent} stroke="#000" strokeWidth={2} />
         </TargetView>
-      </TouchSurface>
+      </View>
       <Text style={styles.caption}>
-        Group centre: {describe(result.right, result.low)}. Tap the target to set your aim point.
+        Group centre: {text.miss}. The aim was set before this group; change it with Aim on the live view.
       </Text>
       <View style={styles.cards}>
         {[result.windage, result.elevation].map((c, i) => (
           <View key={i} style={styles.card}>
             <Text style={styles.clicks}>{c.clicks}</Text>
-            <Text style={styles.direction}>clicks {c.direction}</Text>
+            <Text style={styles.direction}>{c.clicks === 0 ? 'no change' : `clicks ${c.direction}`}</Text>
           </View>
         ))}
       </View>
-      <Text style={styles.muted}>Scope click value</Text>
-      <Segmented options={UNITS} value={clickUnit} onChange={(unit) => dispatch({ type: 'clickUnitSet', unit })} />
+      <Text style={styles.caption}>{text.angle}</Text>
+      <Text style={styles.muted}>Scope click value: {clickLabel(click)}</Text>
+      <Segmented options={MRAD_OPTIONS} value={click.unit === 'mrad' ? `mrad-${click.value}` : ''} onChange={pick} />
+      <Segmented options={MOA_OPTIONS} value={click.unit === 'moa' ? `moa-${click.value}` : ''} onChange={pick} />
     </Screen>
   );
 }
-
-const describe = (right: number, low: number) =>
-  `${Math.round(Math.abs(right))} mm ${right < 0 ? 'left' : 'right'}, ` +
-  `${Math.round(Math.abs(low))} mm ${low < 0 ? 'high' : 'low'}`;
 
 const styles = StyleSheet.create({
   muted: { color: Colors.muted, fontFamily: Fonts.body, fontSize: 13 },

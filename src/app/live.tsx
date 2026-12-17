@@ -2,6 +2,7 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Circle, Path } from 'react-native-svg';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { Button } from '@/components/Button';
@@ -13,6 +14,8 @@ import { bulletMm, caliberName } from '@/domain/calibers';
 import type { Point } from '@/domain/geometry';
 import { groupHits } from '@/domain/grouping';
 import { pickHit } from '@/domain/hits';
+import { aimForShot, groupCorrections, nextAimShot } from '@/domain/sight';
+import { describeCorrection } from '@/domain/sightText';
 import { warpFor } from '@/domain/calibration';
 import { useCapture } from '@/hooks/useCapture';
 import { useDetection } from '@/hooks/useDetection';
@@ -34,10 +37,10 @@ export default function LiveScreen() {
   const { state, dispatch, camera } = useAppStore();
   const window = useWindowDimensions();
   const [selected, setSelected] = useState<number | null>(null);
-  const [mode, setMode] = useState<'add' | 'move' | null>(null);
+  const [mode, setMode] = useState<'add' | 'move' | 'aim' | null>(null);
   const [asking, setAsking] = useState(false);
 
-  const { setup, calibration, log, perGroup } = state;
+  const { setup, calibration, log, perGroup, aims, click } = state;
   // A real camera: the target cut out of the picture and straightened, refreshed about twice a second.
   const photo = useCapture(camera, calibration ? warpFor(calibration) : undefined, 600);
   // Holes are found on the real camera; clearing the board starts a fresh reference picture.
@@ -56,7 +59,20 @@ export default function LiveScreen() {
   // A selected hit can disappear through undo or clear.
   const index = hits.findIndex((h) => h.id === selected);
   const hit = index >= 0 ? hits[index] : null;
-  const groups = groupHits(hits, perGroup, setup.distanceM).reverse();
+  const centre = { x: calibration.widthCm * 5, y: calibration.heightCm * 5 };
+  // Each group is measured against the aim that was set before it was shot.
+  const rows = groupCorrections(
+    groupHits(hits, perGroup, setup.distanceM),
+    aims,
+    perGroup,
+    centre,
+    setup.distanceM,
+    click,
+  ).reverse();
+  // The aim in force for the next shot, and a later one that starts with the next group.
+  const aimNow = aimForShot(aims, hits.length, centre);
+  const pending = aims.find((a) => a.fromShot > hits.length);
+  const aimGroup = nextAimShot(hits.length, perGroup) / perGroup + 1;
 
   const deselect = () => {
     setSelected(null);
@@ -64,7 +80,10 @@ export default function LiveScreen() {
   };
   const tap = (p: Point) => {
     const at = { x: p.x / view.scale, y: p.y / view.scale };
-    if (mode === 'add') {
+    if (mode === 'aim') {
+      dispatch({ type: 'aimSet', point: at });
+      setMode(null);
+    } else if (mode === 'add') {
       dispatch({ type: 'hitAdded', point: at });
       setMode(null);
     } else if (mode === 'move' && hit) {
@@ -76,7 +95,8 @@ export default function LiveScreen() {
   };
 
   const hint =
-    mode === 'add' ? 'Tap the target where the hole is.'
+    mode === 'aim' ? `Tap where you are aiming. Applies from group ${aimGroup}.`
+    : mode === 'add' ? 'Tap the target where the hole is.'
     : mode === 'move' ? 'Tap the new position.'
     : hit ? `Shot ${index + 1} selected.`
     : hits.length ? 'Tap a hit to edit it. White ring: newest.'
@@ -123,14 +143,18 @@ export default function LiveScreen() {
             </View>
           )}
           <View style={styles.row}>
-            <Button flex={1} label="Recalibrate" onPress={() => { deselect(); router.push('/calibrate/position'); }} />
-            <Button flex={2} variant="primary" label="Sight correction" onPress={() => router.push('/sight')} />
+            <Button flex={1} label="Aim" onPress={() => { deselect(); setMode('aim'); }} />
+            <Button flex={1.3} label="Recalibrate" onPress={() => { deselect(); router.push('/calibrate/position'); }} />
+            <Button flex={1.6} variant="primary" label="Sight" onPress={() => router.push('/sight')} />
           </View>
         </>
       }
     >
       <TouchSurface width={view.width} height={view.height} label="Corrected target with numbered hits" onTap={tap}>
-        <TargetView calibration={calibration} scene={camera.scene} maxSize={maxSize} hits={hits} selectedId={selected} photo={photo.uri} />
+        <TargetView calibration={calibration} scene={camera.scene} maxSize={maxSize} hits={hits} selectedId={selected} photo={photo.uri}>
+          <Crosshair at={aimNow} scale={view.scale} />
+          {pending && <Crosshair at={pending.point} scale={view.scale} dashed />}
+        </TargetView>
       </TouchSurface>
       {hit && (
         <View pointerEvents="none" style={[styles.inset, hit.x * view.scale < INSET + 40 && hit.y * view.scale < INSET + 40 ? styles.right : styles.left]}>
@@ -144,18 +168,32 @@ export default function LiveScreen() {
         {!camera.capture && <Button label="Test shot" onPress={camera.fireTestShot} />}
       </View>
       {hits.length === 0 && <Text style={styles.empty}>No hits yet. Shoot when the range is clear.</Text>}
-      {groups.map((g) => (
-        <View key={g.number} style={styles.group}>
-          <View>
-            <Text style={styles.groupName}>Group {g.number}</Text>
-            <Text style={styles.small}>{g.hits.length} of {perGroup} shots</Text>
+      {rows.map(({ group: g, correction }) => {
+        const text = correction && describeCorrection(correction, click);
+        return (
+          <View key={g.number} style={styles.group}>
+            <View style={styles.groupTop}>
+              <View>
+                <Text style={styles.groupName}>Group {g.number}</Text>
+                <Text style={styles.small}>{g.hits.length} of {perGroup} shots</Text>
+              </View>
+              <View style={styles.groupSize}>
+                <Text style={styles.moa}>{g.moa === null ? '—' : `${g.moa.toFixed(2)} MOA`}</Text>
+                <Text style={styles.small}>{g.sizeMm === null ? 'needs 2 shots' : `${Math.round(g.sizeMm)} mm`}</Text>
+              </View>
+            </View>
+            {text && (
+              <View style={styles.correction}>
+                <Text style={styles.small}>
+                  {g.hits.length < perGroup ? 'So far: ' : ''}{text.miss}
+                </Text>
+                <Text style={styles.small}>{text.angle}</Text>
+                <Text style={styles.adjust}>{text.adjust}</Text>
+              </View>
+            )}
           </View>
-          <View style={styles.groupSize}>
-            <Text style={styles.moa}>{g.moa === null ? '—' : `${g.moa.toFixed(2)} MOA`}</Text>
-            <Text style={styles.small}>{g.sizeMm === null ? 'needs 2 shots' : `${Math.round(g.sizeMm)} mm`}</Text>
-          </View>
-        </View>
-      ))}
+        );
+      })}
 
       <BottomSheet visible={asking} onClose={() => setAsking(false)} title="Clear and keep shooting?">
         <Text style={styles.sheetMuted}>
@@ -169,6 +207,18 @@ export default function LiveScreen() {
         <Button label="Cancel" onPress={() => setAsking(false)} />
       </BottomSheet>
     </Screen>
+  );
+}
+
+/** The aim point: a ring with a cross, in view pixels. */
+function Crosshair({ at, scale, dashed }: { at: { x: number; y: number }; scale: number; dashed?: boolean }) {
+  const x = at.x * scale;
+  const y = at.y * scale;
+  return (
+    <>
+      <Circle cx={x} cy={y} r={9} fill="none" stroke={Colors.accent} strokeWidth={2} strokeDasharray={dashed ? '4 3' : undefined} />
+      <Path d={`M${x - 15} ${y}h30M${x} ${y - 15}v30`} stroke={Colors.accent} strokeWidth={2} />
+    </>
   );
 }
 
@@ -207,10 +257,10 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.body,
     textAlign: 'center',
   },
+  groupTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  correction: { marginTop: 6, gap: 2 },
+  adjust: { color: Colors.text, fontFamily: Fonts.semibold, fontSize: 14 },
   group: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
     paddingVertical: 9,
     paddingHorizontal: 14,
     borderRadius: 12,

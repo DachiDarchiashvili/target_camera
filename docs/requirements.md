@@ -153,8 +153,11 @@ MOA. MOA = size in mm ÷ (distance in m × 0.2909).
 
 Also in the first version:
 
-- **Sight correction:** the user marks the aim point and sets the scope's click
-  value. The app shows clicks up, down, left or right.
+- **Aim and sight correction:** the user marks the aim point on the live screen before
+  shooting a group, and can change it between groups. Each group is measured against
+  the aim set before it: miss in cm, angular error in mrad and MOA, and clicks up, down,
+  left or right for the scope's click value (default 0.1 mrad; presets for other mrad and
+  MOA scopes). All inputs and calculations are metric.
 - **Sessions:** save the target image with hits, groups, distance, caliber and
   notes, and share it.
 

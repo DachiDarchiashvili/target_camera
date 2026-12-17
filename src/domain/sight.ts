@@ -20,9 +20,6 @@ const FRACTIONS: Record<number, string> = { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2
 export const clickLabel = (c: ClickValue): string =>
   c.unit === 'mrad' ? `${c.value} mrad` : `${FRACTIONS[c.value] ?? c.value} MOA`;
 
-export const sameClick = (a: ClickValue, b: ClickValue): boolean =>
-  a.unit === b.unit && a.value === b.value;
-
 /** Millimetres one click moves the point of impact at `distanceM` metres. */
 export const clickSizeMm = (c: ClickValue, distanceM: number): number =>
   c.unit === 'mrad' ? c.value * distanceM : c.value * distanceM * MM_PER_MOA_PER_M;
