@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from 'react';
 import { StyleSheet, View, type GestureResponderEvent } from 'react-native';
 
 import type { Point } from '@/domain/geometry';
+import { localPoint, touchOrigin } from '@/domain/touch';
 
 type Props = {
   width: number;
@@ -15,36 +16,35 @@ type Props = {
 };
 
 const TAP_SLOP = 10;
-const at = ({ nativeEvent }: GestureResponderEvent): Point => ({
-  x: nativeEvent.locationX,
-  y: nativeEvent.locationY,
-});
 
 /** Reports touches in the view's own coordinates. */
 export function TouchSurface({ width, height, onStart, onMove, onEnd, onTap, label, children }: Props) {
-  const start = useRef<Point | null>(null);
+  const touch = useRef<{ origin: Point; start: Point } | null>(null);
+  const at = ({ nativeEvent }: GestureResponderEvent) =>
+    localPoint(touch.current!.origin, nativeEvent);
   return (
     <View
       accessible
       accessibilityLabel={label}
       style={[styles.root, { width, height }]}
       onStartShouldSetResponder={() => true}
-      // Keeps a surrounding ScrollView from taking over a drag.
       onResponderTerminationRequest={() => false}
       onResponderGrant={(e) => {
-        start.current = at(e);
-        onStart?.(start.current);
+        const origin = touchOrigin(e.nativeEvent);
+        const start = localPoint(origin, e.nativeEvent);
+        touch.current = { origin, start };
+        onStart?.(start);
       }}
       onResponderMove={(e) => onMove?.(at(e))}
       onResponderRelease={(e) => {
-        const from = start.current;
+        const from = touch.current!.start;
         const to = at(e);
-        if (from && Math.hypot(to.x - from.x, to.y - from.y) <= TAP_SLOP) onTap?.(to);
+        if (Math.hypot(to.x - from.x, to.y - from.y) <= TAP_SLOP) onTap?.(to);
         onEnd?.();
       }}
       onResponderTerminate={() => onEnd?.()}
     >
-      {/* Touches land on the surface itself, so locationX/Y are relative to it. */}
+      {/* Touches must start on the surface itself for its origin to be measured. */}
       <View pointerEvents="none">{children}</View>
     </View>
   );

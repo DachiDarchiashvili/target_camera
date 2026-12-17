@@ -18,7 +18,7 @@ export default function SessionsScreen() {
   return (
     <Screen
       title="Sessions"
-      subtitle="Kept only until the app closes"
+      subtitle="Simulated shots. Kept only until the app closes."
       footer={
         <>
           <Button variant="primary" label="Save and share target image (coming later)" disabled onPress={() => {}} />

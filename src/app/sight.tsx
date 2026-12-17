@@ -27,7 +27,7 @@ export default function SightScreen() {
   const group = sightGroup(groupHits(log.hits, perGroup, setup.distanceM), perGroup);
   if (!group) {
     return (
-      <Screen title="Sight correction" footer={back}>
+      <Screen title="Sight correction" subtitle="Simulated" footer={back}>
         <Text style={styles.muted}>Shoot a group first.</Text>
       </Screen>
     );
@@ -43,7 +43,7 @@ export default function SightScreen() {
   return (
     <Screen
       title="Sight correction"
-      subtitle={`Group ${group.number} · ${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'} · ${setup.distanceM} m`}
+      subtitle={`Group ${group.number} · ${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'} · ${setup.distanceM} m · Simulated`}
       footer={back}
     >
       <TouchSurface

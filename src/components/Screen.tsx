@@ -10,9 +10,11 @@ type Props = {
   header?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
+  /** False while something on the screen is being dragged. */
+  scrollEnabled?: boolean;
 };
 
-export function Screen({ title, subtitle, header, footer, children }: Props) {
+export function Screen({ title, subtitle, header, footer, children, scrollEnabled }: Props) {
   return (
     <SafeAreaView style={styles.root}>
       {/* Edge to edge, Android does not resize for the keyboard by itself. */}
@@ -24,7 +26,7 @@ export function Screen({ title, subtitle, header, footer, children }: Props) {
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
       ) : null}
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView scrollEnabled={scrollEnabled} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
       {footer ? <View style={styles.footer}>{footer}</View> : null}

@@ -90,10 +90,12 @@ export default function ShapeScreen() {
   return (
     <Screen
       header={<ProgressHeader step={2} />}
+      // A native ScrollView would otherwise take over a vertical handle drag.
+      scrollEnabled={drag === null}
       title="Match the target"
-      subtitle={shape === 'circle'
+      subtitle={`Simulated camera. ${shape === 'circle'
         ? 'Drag the handles onto the top, right, bottom and left edges.'
-        : 'Pick a shape, then drag each handle onto a corner.'}
+        : 'Pick a shape, then drag each handle onto a corner.'}`}
       footer={
         <View style={styles.row}>
           <Button flex={1} label="Retake frame" onPress={() => setHandles(defaults(shape))} />

@@ -57,7 +57,7 @@ export default function SizeScreen() {
     <Screen
       header={<ProgressHeader step={2} />}
       title="Real size"
-      subtitle="Measure the outlined area and enter it."
+      subtitle="Simulated camera. Measure the outlined area and enter it."
       footer={
         <View style={styles.row}>
           <Button flex={1} label="Adjust shape" onPress={() => router.back()} />
