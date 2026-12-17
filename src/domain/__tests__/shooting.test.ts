@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { bulletMm } from '@/domain/calibers';
-import { groupHits, moa, sightGroup } from '@/domain/grouping';
+import { groupHits, highlighted, moa, sightGroup } from '@/domain/grouping';
 import { addHit, deleteHit, emptyLog, moveHit, pickHit, reorderHit, undo } from '@/domain/hits';
 import { parsePositive } from '@/domain/input';
 import { bestMoa, EXAMPLE_SESSIONS, shotCount } from '@/domain/session';
@@ -79,6 +79,30 @@ describe('groups', () => {
     expect(sightGroup(groupHits(three.hits, 2, 200), 2)!.number).toBe(1);
     expect(sightGroup(groupHits(three.hits, 5, 200), 5)!.number).toBe(1);
     expect(sightGroup([], 5)).toBeUndefined();
+  });
+});
+
+describe('highlighted hits', () => {
+  const hits = Array.from({ length: 7 }, (_, i) => ({ id: i + 1, x: i, y: i }));
+
+  it('shows every hit when not limited to the last group', () => {
+    expect(highlighted(hits, 5, false)).toEqual({ hits, firstNumber: 1 });
+  });
+
+  it('shows only the last group, numbered from its first shot', () => {
+    const r = highlighted(hits, 5, true);
+    expect(r.hits.map((h) => h.id)).toEqual([6, 7]);
+    expect(r.firstNumber).toBe(6);
+  });
+
+  it('keeps a just-finished group highlighted until the next shot', () => {
+    const r = highlighted(hits.slice(0, 5), 5, true);
+    expect(r.hits).toHaveLength(5);
+    expect(r.firstNumber).toBe(1);
+  });
+
+  it('shows nothing before the first shot', () => {
+    expect(highlighted([], 5, true)).toEqual({ hits: [], firstNumber: 1 });
   });
 });
 

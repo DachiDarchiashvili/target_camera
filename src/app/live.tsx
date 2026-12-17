@@ -12,7 +12,7 @@ import { TouchSurface } from '@/components/TouchSurface';
 import { Colors, Fonts } from '@/constants/theme';
 import { bulletMm, caliberName } from '@/domain/calibers';
 import type { Point } from '@/domain/geometry';
-import { groupHits } from '@/domain/grouping';
+import { groupHits, highlighted } from '@/domain/grouping';
 import { pickHit } from '@/domain/hits';
 import { aimForShot, groupCorrections, nextAimShot } from '@/domain/sight';
 import { describeCorrection } from '@/domain/sightText';
@@ -40,7 +40,7 @@ export default function LiveScreen() {
   const [mode, setMode] = useState<'add' | 'move' | 'aim' | null>(null);
   const [asking, setAsking] = useState(false);
 
-  const { setup, calibration, log, perGroup, aims, click } = state;
+  const { setup, calibration, log, perGroup, aims, click, lastGroupOnly } = state;
   // A real camera: the target cut out of the picture and straightened, refreshed about twice a second.
   const photo = useCapture(camera, calibration ? warpFor(calibration) : undefined, 600);
   // Holes are found on the real camera; clearing the board starts a fresh reference picture.
@@ -56,9 +56,12 @@ export default function LiveScreen() {
   const maxSize = Math.min(window.width - 32, 480, window.height * 0.45);
   const view = targetViewSize(calibration, maxSize);
   const hits = log.hits;
+  // What gets a red marker on the video; groups and holes on the paper are unaffected.
+  const shown = highlighted(hits, perGroup, lastGroupOnly);
   // A selected hit can disappear through undo or clear.
-  const index = hits.findIndex((h) => h.id === selected);
-  const hit = index >= 0 ? hits[index] : null;
+  // A selected hit that is no longer highlighted counts as unselected.
+  const hit = shown.hits.find((h) => h.id === selected) ?? null;
+  const index = hit ? hits.findIndex((h) => h.id === hit.id) : -1;
   const centre = { x: calibration.widthCm * 5, y: calibration.heightCm * 5 };
   // Each group is measured against the aim that was set before it was shot.
   const rows = groupCorrections(
@@ -90,7 +93,7 @@ export default function LiveScreen() {
       dispatch({ type: 'hitMoved', id: hit.id, point: at });
       setMode(null);
     } else {
-      setSelected(pickHit(hits, at, HIT_RADIUS / view.scale, selected));
+      setSelected(pickHit(shown.hits, at, HIT_RADIUS / view.scale, selected));
     }
   };
 
@@ -157,7 +160,7 @@ export default function LiveScreen() {
       }
     >
       <TouchSurface width={view.width} height={view.height} label="Corrected target with numbered hits" onTap={tap}>
-        <TargetView calibration={calibration} scene={camera.scene} maxSize={maxSize} hits={hits} selectedId={selected} photo={photo.uri}>
+        <TargetView calibration={calibration} scene={camera.scene} maxSize={maxSize} hits={shown.hits} firstNumber={shown.firstNumber} selectedId={selected} photo={photo.uri}>
           <Crosshair at={aimNow} scale={view.scale} />
           {pending && <Crosshair at={pending.point} scale={view.scale} dashed />}
         </TargetView>
@@ -165,7 +168,7 @@ export default function LiveScreen() {
       {hit && (
         <View pointerEvents="none" style={[styles.inset, hit.x * view.scale < INSET + 40 && hit.y * view.scale < INSET + 40 ? styles.right : styles.left]}>
           <View style={{ transform: [{ translateX: INSET / 2 - hit.x * view.scale * ZOOM }, { translateY: INSET / 2 - hit.y * view.scale * ZOOM }] }}>
-            <TargetView calibration={calibration} scene={camera.scene} maxSize={maxSize * ZOOM} hits={hits} selectedId={selected} photo={photo.uri} />
+            <TargetView calibration={calibration} scene={camera.scene} maxSize={maxSize * ZOOM} hits={shown.hits} firstNumber={shown.firstNumber} selectedId={selected} photo={photo.uri} />
           </View>
         </View>
       )}
@@ -173,6 +176,21 @@ export default function LiveScreen() {
         <Text style={styles.hint}>{hint}</Text>
         {!camera.capture && <Button label="Test shot" onPress={camera.fireTestShot} />}
       </View>
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: lastGroupOnly }}
+        android_ripple={{ color: Colors.borderStrong }}
+        onPress={() => {
+          deselect();
+          dispatch({ type: 'lastGroupOnlySet', value: !lastGroupOnly });
+        }}
+        style={styles.check}
+      >
+        <View style={[styles.box, lastGroupOnly && styles.boxChecked]}>
+          {lastGroupOnly && <Text style={styles.tick}>✓</Text>}
+        </View>
+        <Text style={styles.checkText}>Highlight last group only</Text>
+      </Pressable>
       {hits.length === 0 && <Text style={styles.empty}>No hits yet. Shoot when the range is clear.</Text>}
       {rows.map(({ group: g, correction }) => {
         const text = correction && describeCorrection(correction, click);
@@ -252,6 +270,19 @@ const styles = StyleSheet.create({
   left: { left: 28 },
   right: { right: 28 },
   hintRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  check: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+  box: {
+    width: 26,
+    height: 26,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: Colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  boxChecked: { backgroundColor: Colors.accent, borderColor: Colors.accent },
+  tick: { color: '#000', fontFamily: Fonts.heading, fontSize: 16, lineHeight: 18 },
+  checkText: { color: Colors.text, fontFamily: Fonts.body, fontSize: 14 },
   hint: { flex: 1, color: Colors.muted, fontFamily: Fonts.body, fontSize: 12 },
   empty: {
     padding: 14,

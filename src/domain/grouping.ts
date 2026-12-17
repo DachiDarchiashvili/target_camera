@@ -21,9 +21,7 @@ export function groupHits(hits: Hit[], perGroup: number, distanceM: number): Gro
   for (let start = 0; start < hits.length; start += perGroup) {
     const shots = hits.slice(start, start + perGroup);
     const sizeMm =
-      shots.length > 1
-        ? Math.max(...shots.flatMap((a) => shots.map((b) => distance(a, b))))
-        : null;
+      shots.length > 1 ? Math.max(...shots.flatMap((a) => shots.map((b) => distance(a, b)))) : null;
     groups.push({
       number: groups.length + 1,
       hits: shots,
@@ -41,3 +39,10 @@ export function groupHits(hits: Hit[], perGroup: number, distanceM: number): Gro
 /** The group sight correction works from: the newest full one, else the newest. */
 export const sightGroup = (groups: Group[], perGroup: number): Group | undefined =>
   groups.findLast((g) => g.hits.length === perGroup) ?? groups.at(-1);
+
+/** The hits to highlight on the video, and the number of the first one. Holes stay on the paper either way. */
+export function highlighted(hits: Hit[], perGroup: number, lastGroupOnly: boolean) {
+  if (!lastGroupOnly || hits.length === 0) return { hits, firstNumber: 1 };
+  const start = Math.floor((hits.length - 1) / perGroup) * perGroup;
+  return { hits: hits.slice(start), firstNumber: start + 1 };
+}

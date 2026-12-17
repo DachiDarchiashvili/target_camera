@@ -70,6 +70,21 @@ describe('aim points', () => {
   });
 });
 
+describe('highlight setting', () => {
+  it('highlights every shot at first, and can be limited to the last group', () => {
+    expect(ready.lastGroupOnly).toBe(false);
+    expect(reducer(ready, { type: 'lastGroupOnlySet', value: true }).lastGroupOnly).toBe(true);
+  });
+
+  it('survives clearing the board', () => {
+    const s = [
+      { type: 'lastGroupOnlySet', value: true } as Action,
+      { type: 'cleared' } as Action,
+    ].reduce(reducer, ready);
+    expect(s.lastGroupOnly).toBe(true);
+  });
+});
+
 describe('app state', () => {
   it('maps a detected hit onto the target', () => {
     expect(oneHit.log.hits[0].x).toBeCloseTo(200, 6);

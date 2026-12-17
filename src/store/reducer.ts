@@ -17,6 +17,8 @@ export type AppState = {
   /** Where the shooter aims, from which shot on, in target millimetres. Empty means the target centre. */
   aims: AimEntry[];
   click: ClickValue;
+  /** Highlight only the newest group on the video; older holes stay on the paper unmarked. */
+  lastGroupOnly: boolean;
   notes: string;
 };
 
@@ -28,6 +30,7 @@ export const initialState: AppState = {
   perGroup: 5,
   aims: [],
   click: DEFAULT_CLICK,
+  lastGroupOnly: false,
   notes: '',
 };
 
@@ -44,6 +47,7 @@ export type Action =
   | { type: 'perGroupChanged'; perGroup: number }
   | { type: 'aimSet'; point: Point }
   | { type: 'clickSet'; click: ClickValue }
+  | { type: 'lastGroupOnlySet'; value: boolean }
   | { type: 'notesChanged'; notes: string };
 
 const liveString = ({ calibration, log }: AppState): ShotString[] =>
@@ -98,6 +102,8 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     case 'clickSet':
       return { ...state, click: action.click };
+    case 'lastGroupOnlySet':
+      return { ...state, lastGroupOnly: action.value };
     case 'notesChanged':
       return { ...state, notes: action.notes };
   }
