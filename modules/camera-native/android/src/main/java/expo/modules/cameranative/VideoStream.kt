@@ -94,10 +94,17 @@ class VideoStream(
       .setTimeoutMs(8000)
     network?.let { factory.setSocketFactory(it.socketFactory) }
 
-    // The Android emulator's own decoder ("goldfish") fails on real camera streams, so try the others first.
-    // Real phones have no decoder with that name, so nothing changes there.
+    // Pictures are read by the CPU, so the decoder must write buffers the CPU can map. Some phones' hardware
+    // decoders (a Galaxy S24, for one) do not, and reading them aborts the whole app. Software decoders
+    // always do, so they go first. The emulator's own decoder ("goldfish") fails on real camera streams, so it goes last.
     val selector = MediaCodecSelector { mime, secure, tunneling ->
-      MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling).sortedBy { it.name.startsWith("c2.goldfish") }
+      MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling).sortedBy {
+        when {
+          it.name.startsWith("c2.goldfish") -> 2
+          it.name.startsWith("c2.android.") || it.name.startsWith("OMX.google.") -> 0
+          else -> 1
+        }
+      }
     }
     val exo = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setMediaCodecSelector(selector)).build()
     player = exo
