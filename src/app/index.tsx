@@ -107,11 +107,18 @@ export default function StartScreen() {
       ? { manual: { ...r.manual, username, password }, credentials: null }
       : { manual: null, credentials: { username, password } }));
   };
-  const toCalibration = () => {
-    if (distance === null) return;
+  const saveSetup = () => {
+    if (distance === null) return false;
     dispatch({ type: 'setupSaved', setup: { distanceM: distance, caliberId, customMm } });
     setSheet(null);
-    router.push('/calibrate/position');
+    return true;
+  };
+  const toCalibration = () => {
+    if (saveSetup()) router.push('/calibrate/position');
+  };
+  // The calibration kept from last time is good while the camera and target have not moved.
+  const useSavedCalibration = () => {
+    if (saveSetup()) router.replace('/live');
   };
 
   return (
@@ -183,7 +190,18 @@ export default function StartScreen() {
         {caliberId === 'custom' && (
           <Field label="Bullet diameter, mm" value={customText} onChangeText={setCustomText} keyboardType="decimal-pad" />
         )}
-        <Button variant="primary" label="Continue to calibration" disabled={!canContinue} onPress={toCalibration} />
+        {state.calibration && (
+          <Button variant="primary" label="Use saved calibration" disabled={!canContinue} onPress={useSavedCalibration} />
+        )}
+        <Button
+          variant={state.calibration ? undefined : 'primary'}
+          label={state.calibration ? 'Calibrate again' : 'Continue to calibration'}
+          disabled={!canContinue}
+          onPress={toCalibration}
+        />
+        {state.calibration && (
+          <Text style={styles.sheetText}>Use the saved calibration only if the camera and target have not moved.</Text>
+        )}
       </BottomSheet>
     </Screen>
   );

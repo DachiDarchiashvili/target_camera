@@ -8,27 +8,56 @@ See [the requirements](docs/requirements.md) for what the app is meant to do.
 
 ## What works today
 
-Camera discovery, login, video and still frames are real in the development
-build; hit detection is still simulated. See [the requirements](docs/requirements.md) for the plan.
+Camera discovery, login, video, calibration, hit detection, groups, sight
+correction, saved sessions with image sharing and the Biallistics hand-off are real in the development build.
+Two gaps remain (see [Not built yet](#not-built-yet)).
 
-- **Development build (real camera search):** discovery needs native code, which
-  Expo Go does not have. Build once with
+- **Development build (real camera):** discovery and video need native code,
+  which Expo Go does not have. Build once with
   `npx eas-cli build --profile development --platform android`, install the APK,
   then run `npm start` and open the app from it. The build allows plain `http`,
   because ONVIF cameras do not offer `https`.
 - **Expo Go:** the whole connection is simulated, so the screens can be tried
-  without a camera.
-- **What the connection does:** it sends an ONVIF probe on the Wi-Fi network,
-  asks for a login if the camera wants one, finds the main stream's address and
-  plays it over RTSP (TCP). The shape screen shows a real frame to place the
-  handles on, and the live view shows the target cut out and straightened,
-  refreshed about twice a second. **Test shot** and the hit numbers are still
-  simulated, so real holes are not detected yet. Nothing is kept after the app
-  closes, and image sharing is not built.
-- **Typed address:** an IP address (optionally with a port) is looked up through
-  ONVIF. An `rtsp://` address is used as it is.
+  without a camera. Press **Test shot** on the live view to add a simulated hit.
+- **Connection:** an ONVIF probe on the Wi-Fi network, a login prompt if the
+  camera wants one, then the main stream's address, played over RTSP (TCP).
+  A typed IP address (optionally with a port) is looked up through ONVIF; an
+  `rtsp://` address is used as it is.
+- **Calibration:** position the camera with a live preview, pick a shape
+  (square, rectangle, circle, or a person silhouette), drag the handles with a
+  magnifier, enter the size in cm, and see the corrected target. The app warns
+  when a hole would be under 8 pixels wide.
+- **Hit detection:** the live view cuts the target out and straightens it, then
+  compares it about ten times a second with a reference picture. It cancels
+  small shake and light changes, pauses when something large moves, and numbers
+  each new hole. Holes can also be added, moved, deleted, reordered and undone
+  by hand.
+- **Groups and sight correction:** groups every N shots with size in mm and MOA;
+  an aim point per group; clicks up, down, left or right for the scope's click
+  value (mrad or MOA presets).
+- **Saved between runs:** the camera (its ONVIF identity, address and login, in
+  encrypted storage), the last distance and caliber, the calibration, the group
+  size, the scope click value and the highlight option. On start the app tries
+  the saved camera first. If it moved to a new IP it is found again by its
+  identity, but the saved login is not sent there: you log in again to confirm
+  the new address. The setup popup offers **Use saved calibration** when the camera and
+  target have not moved. The shots, aim points and notes of the running session
+  are kept too, so a restart or crash loses nothing. Needs a new development
+  build, because storage is native code.
+- **Sessions:** the Sessions screen shows the target picture with its numbered
+  hits, the groups and the notes. **Share target image** sends it through the
+  Android share sheet. **Finish and save session** keeps the picture and the
+  shots in a list of saved sessions (each can be shared or deleted) and starts a
+  new session with the same setup, calibration and aim. With a real camera the
+  picture is the live frame; in Expo Go it is the simulated target.
+- **Biallistics:** the app publishes the shooting state through a read-only
+  content provider; see [the interface](docs/biallistics-interface.md).
 
-To try the calibration and shooting screens, press **Test shot** on the live view.
+### Not built yet
+
+- A lost stream is not reconnected automatically.
+- When the camera or target moves too far, detection pauses, but the app does
+  not yet offer realignment.
 
 ## Run on Android
 

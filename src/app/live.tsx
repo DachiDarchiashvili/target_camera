@@ -115,7 +115,7 @@ export default function LiveScreen() {
             </Text>
             <Text style={styles.status}>{camera.capture ? `● Live video · ${DETECTION_TEXT[detection.status]}` : '● Simulated'}</Text>
           </View>
-          <Pressable accessibilityRole="button" android_ripple={{ color: Colors.borderStrong }} onPress={() => router.push('/sessions')} style={styles.link}>
+          <Pressable accessibilityRole="button" android_ripple={{ color: Colors.borderStrong }} onPress={() => router.push({ pathname: '/sessions', params: photo.uri ? { photo: photo.uri } : {} })} style={styles.link}>
             <Text style={styles.linkText}>Sessions</Text>
           </Pressable>
         </View>

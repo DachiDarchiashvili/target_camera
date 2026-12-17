@@ -8,22 +8,52 @@ import {
   type ReactNode,
 } from 'react';
 
+import type { SavedCamera } from '@/camera/connector';
 import { createCamera } from '@/camera/create';
 import type { SimulatedCamera } from '@/camera/simulated';
 import { handoffSnapshot } from '@/domain/handoff';
 import { cameraNative } from '@/native/cameraNative';
+import { load, saveCamera, saveRun, saveSettings, type Loaded } from '@/persistence/storage';
 
+import { emptyLog } from '@/domain/hits';
 import { initialState, reducer, type Action, type AppState } from './reducer';
 
 type Store = { state: AppState; dispatch: Dispatch<Action>; camera: SimulatedCamera };
 
 const PUBLISH_MS = 500;
+const SAVE_MS = 500;
 
 const StoreContext = createContext<Store | null>(null);
 
+/** Reads what was kept last time, then shows the app. */
 export function AppStoreProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(reducer, initialState);
-  const [camera] = useState(createCamera);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  useEffect(() => {
+    load().then(setLoaded);
+  }, []);
+  return loaded ? <Provider loaded={loaded}>{children}</Provider> : null;
+}
+
+function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, loaded, ({ settings, run }): AppState => {
+    const { hits, nextId, ...rest } = run;
+    return {
+      ...initialState,
+      ...settings,
+      ...rest,
+      log: hits && nextId ? { hits, past: [], nextId } : emptyLog,
+    };
+  });
+  const [camera] = useState(() => {
+    let known: SavedCamera | null = loaded.camera;
+    return createCamera({
+      get: () => known,
+      remember: (c) => {
+        known = c;
+        saveCamera(c).catch(() => {});
+      },
+    });
+  });
 
   useEffect(
     () => camera.onHit((framePoint) => dispatch({ type: 'hitDetected', framePoint })),
@@ -48,6 +78,23 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     }, PUBLISH_MS);
     return () => clearTimeout(timer);
   }, [setup, calibration, log.hits, perGroup, aims]);
+
+  // Keep what the next run needs. Waits a moment so a burst of changes is saved once.
+  const { click, lastGroupOnly } = state;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      saveSettings({ setup, calibration, perGroup, click, lastGroupOnly }).catch(() => {});
+    }, SAVE_MS);
+    return () => clearTimeout(timer);
+  }, [setup, calibration, perGroup, click, lastGroupOnly]);
+
+  const { strings, notes, history } = state;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      saveRun({ hits: log.hits, nextId: log.nextId, strings, aims, notes, history }).catch(() => {});
+    }, SAVE_MS);
+    return () => clearTimeout(timer);
+  }, [log.hits, log.nextId, strings, aims, notes, history]);
 
   return <StoreContext value={{ state, dispatch, camera }}>{children}</StoreContext>;
 }

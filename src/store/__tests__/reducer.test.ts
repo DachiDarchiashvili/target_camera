@@ -133,6 +133,26 @@ describe('app state', () => {
     expect(session.label).toBe('Today · 200 m');
     expect(session.caliber).toBe('6.5 Creedmoor');
     expect(session.strings.map((x) => x.hits.length)).toEqual([1, 1]);
-    expect(session.example).toBe(false);
+    expect(session.imageUri).toBeNull();
+  });
+
+  it('finishes a session into history and starts a new one, keeping setup, calibration and aim', () => {
+    const shot = reducer(reducer(oneHit, aimAt(3, 4)), { type: 'notesChanged', notes: 'windy' });
+    const done = reducer(shot, { type: 'sessionFinished', id: 'a', now: new Date(2026, 11, 17, 12).toISOString(), imageUri: 'file:///a.png' });
+    expect(done.history).toHaveLength(1);
+    expect(done.history[0]).toMatchObject({ id: 'a', label: '17 Dec · 200 m', imageUri: 'file:///a.png', notes: 'windy', perGroup: 5 });
+    expect(done.history[0].strings[0].hits).toHaveLength(1);
+    expect(currentSession(done)).toBeNull();
+    expect(done.notes).toBe('');
+    expect(done.log.hits).toEqual([]);
+    expect(done.setup).toEqual(setup);
+    expect(done.calibration).toEqual(cal);
+    expect(done.aims).toEqual([{ fromShot: 0, point: { x: 3, y: 4 } }]);
+  });
+
+  it('ignores finishing when there are no shots, and deletes from history', () => {
+    expect(reducer(ready, { type: 'sessionFinished', id: 'a', now: new Date().toISOString(), imageUri: null })).toBe(ready);
+    const done = reducer(oneHit, { type: 'sessionFinished', id: 'a', now: new Date().toISOString(), imageUri: null });
+    expect(reducer(done, { type: 'sessionDeleted', id: 'a' }).history).toEqual([]);
   });
 });

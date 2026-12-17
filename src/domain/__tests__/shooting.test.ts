@@ -4,7 +4,7 @@ import { bulletMm } from '@/domain/calibers';
 import { groupHits, highlighted, moa, sightGroup } from '@/domain/grouping';
 import { addHit, deleteHit, emptyLog, moveHit, pickHit, reorderHit, undo } from '@/domain/hits';
 import { parsePositive } from '@/domain/input';
-import { bestMoa, EXAMPLE_SESSIONS, shotCount } from '@/domain/session';
+import { bestMoa, sessionLabel, shotCount } from '@/domain/session';
 import { sightCorrection, type ClickValue } from '@/domain/sight';
 
 const three = [
@@ -126,16 +126,30 @@ describe('sight correction', () => {
   });
 });
 
+const base = {
+  id: 's',
+  label: 'x',
+  distanceM: 200,
+  caliber: '6.5 Creedmoor',
+  perGroup: 5,
+  strings: [],
+  notes: '',
+  imageUri: null,
+};
+
 describe('sessions', () => {
-  it('has the three example sessions from the design', () => {
-    expect(EXAMPLE_SESSIONS.map(shotCount)).toEqual([7, 20, 15]);
-    expect(EXAMPLE_SESSIONS.every((s) => s.example)).toBe(true);
+  it('counts shots across strings and labels a session by its date', () => {
+    const target = { width: 400, height: 400 };
+    const hits = [{ id: 1, x: 0, y: 0 }];
+    const session = { ...base, strings: [{ target, hits }, { target, hits }] };
+    expect(shotCount(session)).toBe(2);
+    expect(sessionLabel(new Date(2026, 11, 5, 9), 300)).toBe('5 Dec · 300 m');
   });
 
   it('takes the best group across strings', () => {
     const target = { width: 400, height: 400 };
     const session = {
-      ...EXAMPLE_SESSIONS[0],
+      ...base,
       distanceM: 200,
       strings: [
         { target, hits: three.hits },

@@ -1,58 +1,158 @@
-import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useRef, useState, type ComponentRef } from 'react';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
+import { captureRef } from 'react-native-view-shot';
 
 import { Button } from '@/components/Button';
 import { Field } from '@/components/Field';
 import { Screen } from '@/components/Screen';
+import { TargetView } from '@/components/TargetView';
 import { Colors, Fonts } from '@/constants/theme';
-import { bestMoa, EXAMPLE_SESSIONS, shotCount, type SessionRecord } from '@/domain/session';
-import { currentSession } from '@/store/reducer';
+import { groupHits } from '@/domain/grouping';
+import { bestMoa, sessionLabel, shotCount, type SessionRecord } from '@/domain/session';
+import { deleteImage, keepImage, shareImage } from '@/persistence/sessionImage';
 import { useAppStore } from '@/store/AppStore';
+import { currentSession } from '@/store/reducer';
 
 export default function SessionsScreen() {
-  const { state, dispatch } = useAppStore();
+  const { state, dispatch, camera } = useAppStore();
+  const { photo } = useLocalSearchParams<{ photo?: string }>();
+  const window = useWindowDimensions();
+  const card = useRef<ComponentRef<typeof View>>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
   const current = currentSession(state);
-  const sessions = current ? [current, ...EXAMPLE_SESSIONS] : EXAMPLE_SESSIONS;
+  const { calibration, setup, log, perGroup } = state;
+  const showCard = current !== null && calibration !== null && setup !== null;
+  const groups = setup ? groupHits(log.hits, perGroup, setup.distanceM) : [];
+
+  /** Takes a picture of the card and returns its file. */
+  const snapshot = () => captureRef(card, { format: 'png', quality: 1 });
+
+  const share = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const shared = await shareImage(await snapshot(), 'Target');
+      if (!shared) setMessage('Sharing is not available on this device.');
+    } catch {
+      setMessage('Could not make or share the picture.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const finish = async () => {
+    if (!current) return;
+    setBusy(true);
+    setMessage(null);
+    const now = new Date();
+    const id = `session-${now.getTime()}`;
+    try {
+      const imageUri = keepImage(await snapshot(), id);
+      dispatch({ type: 'sessionFinished', id, now: now.toISOString(), imageUri });
+      setMessage(`Saved as ${sessionLabel(now, current.distanceM)}. A new session has started.`);
+    } catch {
+      setMessage('Could not save the picture, so the session was not saved.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const shareOld = async (s: SessionRecord) => {
+    if (!s.imageUri) return;
+    try {
+      if (!(await shareImage(s.imageUri, s.label))) setMessage('Sharing is not available on this device.');
+    } catch {
+      setMessage('Could not share that picture.');
+    }
+  };
+
+  const remove = (s: SessionRecord) => {
+    deleteImage(s.imageUri);
+    dispatch({ type: 'sessionDeleted', id: s.id });
+  };
 
   return (
     <Screen
       title="Sessions"
-      subtitle="Simulated shots. Kept only until the app closes."
+      subtitle="Saved on this phone. Works without internet."
       footer={
         <>
-          <Button variant="primary" label="Save and share target image (coming later)" disabled onPress={() => {}} />
+          <Button variant="primary" label="Share target image" disabled={!showCard || busy} onPress={share} />
+          <Button label="Finish and save session" disabled={!showCard || busy} onPress={finish} />
           <Button label="Back to live view" onPress={() => router.back()} />
         </>
       }
     >
-      {sessions.map((s) => (
-        <Row key={s.id} session={s} perGroup={state.perGroup} />
-      ))}
+      {message && <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>}
+
+      {showCard ? (
+        // This card is what gets saved and shared.
+        <View ref={card} collapsable={false} style={styles.card}>
+          <Text style={styles.cardTitle}>
+            {setup.distanceM} m · {current.caliber}
+          </Text>
+          <TargetView
+            calibration={calibration}
+            scene={camera.scene}
+            maxSize={Math.min(window.width - 64, 420)}
+            hits={log.hits}
+            photo={photo ?? null}
+          />
+          <Text style={styles.small}>
+            {groups.length
+              ? groups
+                  .map((g) => `Group ${g.number}: ${g.hits.length} shots${g.moa === null ? '' : `, ${g.moa.toFixed(2)} MOA`}`)
+                  .join('\n')
+              : 'No shots on this target yet.'}
+          </Text>
+          {state.notes ? <Text style={styles.small}>{state.notes}</Text> : null}
+        </View>
+      ) : (
+        <Text style={styles.small}>No shots yet. The target picture can be shared once you have shot.</Text>
+      )}
+
       <Field
-        label="Notes for today"
+        label="Notes for this session"
         value={state.notes}
         onChangeText={(notes) => dispatch({ type: 'notesChanged', notes })}
         multiline
         style={styles.notes}
       />
+
+      {current && <Row session={current} running />}
+      {state.history.map((s) => (
+        <Row key={s.id} session={s} onShare={() => shareOld(s)} onDelete={() => remove(s)} />
+      ))}
+      {!current && state.history.length === 0 && <Text style={styles.small}>No saved sessions yet.</Text>}
     </Screen>
   );
 }
 
-function Row({ session, perGroup }: { session: SessionRecord; perGroup: number }) {
-  const best = bestMoa(session, perGroup);
+type RowProps = { session: SessionRecord; running?: boolean; onShare?: () => void; onDelete?: () => void };
+
+function Row({ session, running, onShare, onDelete }: RowProps) {
+  const best = bestMoa(session, session.perGroup);
   const last = session.strings.at(-1)!;
   const shots = shotCount(session);
   return (
     <View style={styles.row}>
       <Thumbnail string={last} />
       <View style={styles.main}>
-        <Text style={styles.label}>{session.label}</Text>
+        <Text style={styles.label}>{running ? 'This session (running)' : session.label}</Text>
         <Text style={styles.small}>
           {session.caliber} · {shots} {shots === 1 ? 'shot' : 'shots'}
         </Text>
-        {session.example && <Text style={styles.example}>Example</Text>}
+        {session.notes ? <Text numberOfLines={1} style={styles.small}>{session.notes}</Text> : null}
+        {!running && (
+          <View style={styles.actions}>
+            {session.imageUri && <Button label="Share" onPress={onShare ?? (() => {})} />}
+            <Button label="Delete" accessibilityLabel={`Delete ${session.label}`} onPress={onDelete ?? (() => {})} />
+          </View>
+        )}
       </View>
       <View style={styles.best}>
         <Text style={styles.moa}>{best === null ? '—' : best.toFixed(2)}</Text>
@@ -78,6 +178,17 @@ function Thumbnail({ string }: { string: SessionRecord['strings'][number] }) {
 }
 
 const styles = StyleSheet.create({
+  message: { color: Colors.accent, fontFamily: Fonts.medium, fontSize: 13 },
+  card: {
+    alignSelf: 'center',
+    gap: 8,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  cardTitle: { color: Colors.text, fontFamily: Fonts.heading, fontSize: 18 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -88,10 +199,10 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     backgroundColor: Colors.surface,
   },
-  main: { flex: 1 },
+  main: { flex: 1, gap: 2 },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 6 },
   label: { color: Colors.text, fontFamily: Fonts.semibold, fontSize: 14 },
   small: { color: Colors.muted, fontFamily: Fonts.body, fontSize: 12 },
-  example: { color: Colors.accent, fontFamily: Fonts.medium, fontSize: 11 },
   best: { alignItems: 'flex-end' },
   moa: { color: Colors.accent, fontFamily: Fonts.heading, fontSize: 17 },
   notes: { minHeight: 90, paddingVertical: 12, textAlignVertical: 'top' },

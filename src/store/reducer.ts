@@ -2,7 +2,7 @@ import { caliberName, type CaliberId } from '@/domain/calibers';
 import { frameToTarget, type Calibration } from '@/domain/calibration';
 import { applyHomography, type Point } from '@/domain/geometry';
 import { addHit, deleteHit, emptyLog, moveHit, reorderHit, undo, type HitLog } from '@/domain/hits';
-import type { SessionRecord, ShotString } from '@/domain/session';
+import { sessionLabel, type SessionRecord, type ShotString } from '@/domain/session';
 import { DEFAULT_CLICK, nextAimShot, setAim, type AimEntry, type ClickValue } from '@/domain/sight';
 
 export type Setup = { distanceM: number; caliberId: CaliberId; customMm: number | null };
@@ -20,6 +20,8 @@ export type AppState = {
   /** Highlight only the newest group on the video; older holes stay on the paper unmarked. */
   lastGroupOnly: boolean;
   notes: string;
+  /** Sessions finished and saved, newest first. */
+  history: SessionRecord[];
 };
 
 export const initialState: AppState = {
@@ -32,6 +34,7 @@ export const initialState: AppState = {
   click: DEFAULT_CLICK,
   lastGroupOnly: false,
   notes: '',
+  history: [],
 };
 
 export type Action =
@@ -48,7 +51,10 @@ export type Action =
   | { type: 'aimSet'; point: Point }
   | { type: 'clickSet'; click: ClickValue }
   | { type: 'lastGroupOnlySet'; value: boolean }
-  | { type: 'notesChanged'; notes: string };
+  | { type: 'notesChanged'; notes: string }
+  /** Saves this run as a finished session and starts a new one. `now` is an ISO time. */
+  | { type: 'sessionFinished'; id: string; now: string; imageUri: string | null }
+  | { type: 'sessionDeleted'; id: string };
 
 const liveString = ({ calibration, log }: AppState): ShotString[] =>
   calibration && log.hits.length
@@ -106,6 +112,27 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, lastGroupOnly: action.value };
     case 'notesChanged':
       return { ...state, notes: action.notes };
+    case 'sessionFinished': {
+      const run = currentSession(state);
+      if (!run) return state;
+      const saved = {
+        ...run,
+        id: action.id,
+        label: sessionLabel(new Date(action.now), run.distanceM),
+        imageUri: action.imageUri,
+      };
+      return {
+        ...state,
+        history: [saved, ...state.history],
+        strings: [],
+        log: emptyLog,
+        notes: '',
+        // The next session starts from the same aim.
+        aims: state.aims.length ? [{ fromShot: 0, point: state.aims[state.aims.length - 1].point }] : [],
+      };
+    }
+    case 'sessionDeleted':
+      return { ...state, history: state.history.filter((s) => s.id !== action.id) };
   }
 }
 
@@ -119,8 +146,9 @@ export function currentSession(state: AppState): SessionRecord | null {
     label: `Today · ${setup.distanceM} m`,
     distanceM: setup.distanceM,
     caliber: caliberName(setup.caliberId, setup.customMm),
+    perGroup: state.perGroup,
     strings,
     notes,
-    example: false,
+    imageUri: null,
   };
 }

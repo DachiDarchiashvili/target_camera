@@ -2,7 +2,7 @@ import type { Warp } from '@/domain/calibration';
 import { buildProbe } from '@/onvif/discovery';
 import { cameraNative } from '@/native/cameraNative';
 
-import { createConnector } from './connector';
+import { createConnector, type SavedCamera } from './connector';
 import { httpTransport } from './httpTransport';
 import { createSimulatedCamera, type SimulatedCamera } from './simulated';
 
@@ -15,12 +15,16 @@ const randomId = () =>
  * Finds, logs in to and plays a real camera where the native module is built in.
  * Without the native module (Expo Go) everything is simulated.
  */
-export function createCamera(): SimulatedCamera {
+export function createCamera(
+  saved: { get: () => SavedCamera | null; remember: (camera: SavedCamera) => void },
+): SimulatedCamera {
   const simulated = createSimulatedCamera();
   const native = cameraNative;
   if (!native) return simulated;
 
   const connector = createConnector({
+    saved: saved.get,
+    remember: saved.remember,
     probe: () =>
       native.probeOnvif(buildProbe(randomId()), PROBE_MS).catch(() => {
         throw new Error('Could not search the network. Is Wi-Fi on?');
