@@ -1,3 +1,4 @@
+import { escapeXml } from './security';
 import { soapBody, text, type Node } from './xml';
 
 /** A complete SOAP request. `header` is the login block, if any. */
@@ -19,7 +20,7 @@ export const getProfiles = '<trt:GetProfiles/>';
 export const getStreamUri = (profileToken: string) =>
   '<trt:GetStreamUri><trt:StreamSetup><tt:Stream>RTP-Unicast</tt:Stream>' +
   '<tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport></trt:StreamSetup>' +
-  `<trt:ProfileToken>${profileToken}</trt:ProfileToken></trt:GetStreamUri>`;
+  `<trt:ProfileToken>${escapeXml(profileToken)}</trt:ProfileToken></trt:GetStreamUri>`;
 
 export type Profile = { token: string; name: string; encoding: string; width: number; height: number };
 

@@ -105,6 +105,15 @@ describe('connectOnvif', () => {
     expect(calls[2].url).toBe('http://192.168.1.64:80/onvif/media_service');
   });
 
+  it('ignores a media address that is not http, and refuses a stream address that is not rtsp', async () => {
+    const odd = fakeCamera({ capabilities: fx.capabilities('file:///etc/passwd') });
+    await connectOnvif(odd.env, DEVICE, null);
+    expect(odd.calls[2].url).toBe('http://192.168.1.64:80/onvif/media_service');
+
+    const { env } = fakeCamera({ stream: fx.streamUri('http://192.168.1.64/video.mjpg') });
+    await expect(connectOnvif(env, DEVICE, null)).rejects.toMatchObject({ kind: 'protocol' });
+  });
+
   it('fails clearly when there is no video profile', async () => {
     const { env } = fakeCamera({ profiles: fx.profiles.replace(/<trt:Profiles[\s\S]*<\/trt:Profiles>/, '') });
     const error = await connectOnvif(env, DEVICE, null).catch((e) => e);

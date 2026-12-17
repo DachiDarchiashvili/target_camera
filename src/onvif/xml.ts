@@ -9,7 +9,6 @@ const parser = new XMLParser({
   isArray: (name) => name === 'ProbeMatch' || name === 'Profiles',
 });
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Node = any;
 
 /** The SOAP body of a reply, or an empty object for anything that is not one. */

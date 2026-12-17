@@ -21,6 +21,7 @@ const automaticSteps: StepUpdate[] = [
   { id: 'saved', status: 'failed', detail: '192.168.1.64 did not respond' },
   { id: 'discover', status: 'working', detail: 'Looking for ONVIF cameras…' },
   { id: 'discover', status: 'done', detail: 'Camera found' },
+  { id: 'login', status: 'done', detail: 'No login needed' },
   ...videoSteps,
 ];
 

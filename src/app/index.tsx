@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import type { ManualDetails, StepId, StepStatus, StepUpdate } from '@/camera/types';
+import type { Credentials } from '@/onvif/security';
 import { BottomSheet } from '@/components/BottomSheet';
 import { Button } from '@/components/Button';
 import { Field } from '@/components/Field';
@@ -18,11 +19,12 @@ import { useAppStore } from '@/store/AppStore';
 
 type Steps = Record<StepId, { status: StepStatus; detail: string }>;
 /** Which connection attempt is running; a new object restarts it. */
-type Run = { manual: ManualDetails | null };
+type Run = { manual: ManualDetails | null; credentials: Credentials | null };
 
 const TITLES: Record<StepId, string> = {
   saved: 'Saved camera',
   discover: 'Searching the network',
+  login: 'Camera login',
   video: 'Video check',
 };
 const STEP_IDS = Object.keys(TITLES) as StepId[];
@@ -31,6 +33,7 @@ const DISTANCES = ['100', '200', '300', '500', '600'].map((d) => ({ value: d, la
 const initialSteps: Steps = {
   saved: { status: 'waiting', detail: 'The camera used last time' },
   discover: { status: 'waiting', detail: 'Looks for ONVIF cameras' },
+  login: { status: 'waiting', detail: 'Only if the camera asks for one' },
   video: { status: 'waiting', detail: 'Waiting for the first frames' },
 };
 
@@ -43,11 +46,13 @@ const skipAutomatic = (steps: Steps): Steps => {
 
 export default function StartScreen() {
   const { state, dispatch, camera } = useAppStore();
-  const [run, setRun] = useState<Run | null>({ manual: null });
+  const [run, setRun] = useState<Run | null>({ manual: null, credentials: null });
   const [steps, setSteps] = useState(initialSteps);
-  const [sheet, setSheet] = useState<'manual' | 'setup' | null>(null);
+  const [sheet, setSheet] = useState<'manual' | 'login' | 'setup' | null>(null);
 
-  const [address, setAddress] = useState('192.168.1.64');
+  const [needsLogin, setNeedsLogin] = useState(false);
+
+  const [address, setAddress] = useState('');
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
 
@@ -57,11 +62,17 @@ export default function StartScreen() {
 
   useEffect(() => {
     if (!run) return;
-    const on = ({ id, status, detail }: StepUpdate) => {
+    const on = ({ id, status, detail, needsLogin: asked }: StepUpdate) => {
       setSteps((s) => ({ ...s, [id]: { status, detail } }));
+      if (asked) {
+        setNeedsLogin(true);
+        setSheet('login');
+      }
       if (id === 'video' && status === 'done') setSheet('setup');
     };
-    return run.manual ? camera.connectManual(run.manual, on) : camera.connect(on);
+    return run.manual
+      ? camera.connectManual(run.manual, on)
+      : camera.connect(on, run.credentials ?? undefined);
   }, [run, camera]);
 
   const videoReady = steps.video.status === 'done';
@@ -71,8 +82,9 @@ export default function StartScreen() {
 
   const restart = () => {
     setSteps(initialSteps);
+    setNeedsLogin(false);
     setSheet(null);
-    setRun({ manual: null });
+    setRun({ manual: null, credentials: null });
   };
   const enterManually = () => {
     setRun(null);
@@ -81,8 +93,19 @@ export default function StartScreen() {
   };
   const closeManual = () => (videoReady ? setSheet(null) : restart());
   const connectManually = () => {
+    setSteps(skipAutomatic);
+    setNeedsLogin(false);
     setSheet(null);
-    setRun({ manual: { address: address.trim(), username, password } });
+    setRun({ manual: { address: address.trim(), username, password }, credentials: null });
+  };
+  const logIn = () => {
+    setSteps((s) => ({ ...s, login: { status: 'working', detail: 'Logging in…' } }));
+    setNeedsLogin(false);
+    setSheet(null);
+    // A typed address goes round again with the new login; a found camera is not searched for again.
+    setRun((r) => (r?.manual
+      ? { manual: { ...r.manual, username, password }, credentials: null }
+      : { manual: null, credentials: { username, password } }));
   };
   const toCalibration = () => {
     if (distance === null) return;
@@ -106,7 +129,12 @@ export default function StartScreen() {
       </View>
 
       {STEP_IDS.map((id) => (
-        <StepCard key={id} title={TITLES[id]} {...steps[id]} />
+        <StepCard
+          key={id}
+          title={TITLES[id]}
+          {...steps[id]}
+          onPress={id === 'login' && needsLogin ? () => setSheet('login') : undefined}
+        />
       ))}
       <StepCard
         title="Shooting setup"
@@ -117,11 +145,19 @@ export default function StartScreen() {
 
       <BottomSheet visible={sheet === 'manual'} onClose={closeManual} title="Enter camera details">
         <Text style={styles.sheetText}>Use this if the camera is not found automatically.</Text>
-        <Field label="IP address or stream URL" value={address} onChangeText={setAddress} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
+        <Field label="IP address or stream URL" placeholder="192.168.1.64" value={address} onChangeText={setAddress} autoCapitalize="none" autoCorrect={false} keyboardType="url" />
         <Field label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} />
         <Field label="Password" value={password} onChangeText={setPassword} autoCapitalize="none" autoCorrect={false} secureTextEntry />
         <Button variant="primary" label="Connect and check video" disabled={!address.trim()} onPress={connectManually} />
         <Button label="Search again" onPress={restart} />
+      </BottomSheet>
+
+      <BottomSheet visible={sheet === 'login'} onClose={() => setSheet(null)} title="Camera login">
+        <Text style={styles.sheetText}>{steps.login.detail}.</Text>
+        <Field label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} />
+        <Field label="Password" value={password} onChangeText={setPassword} autoCapitalize="none" autoCorrect={false} secureTextEntry />
+        <Button variant="primary" label="Log in" disabled={!username.trim()} onPress={logIn} />
+        <Button label="Enter a different address" onPress={enterManually} />
       </BottomSheet>
 
       <BottomSheet visible={sheet === 'setup'} onClose={() => setSheet(null)} title="Shooting setup">

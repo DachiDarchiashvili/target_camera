@@ -84,7 +84,8 @@ export async function connectOnvif(
   }
 
   const advertised = parseMediaUrl(await call(serviceUrl, getCapabilities));
-  const mediaUrl = advertised
+  // Only http addresses are followed, and always on the host the camera was reached on.
+  const mediaUrl = advertised && /^https?:\/\//i.test(advertised)
     ? rehost(advertised, host)
     : serviceUrl.replace(/\/[^/]*$/, '/media_service');
 
@@ -94,7 +95,9 @@ export async function connectOnvif(
   if (!profile) throw new OnvifError('protocol', 'The camera lists no video stream');
 
   const uri = parseStreamUri(await call(mediaUrl, getStreamUri(profile.token)));
-  if (!uri) throw new OnvifError('protocol', 'The camera gave no stream address');
+  if (!uri || !/^rtsps?:\/\//i.test(uri)) {
+    throw new OnvifError('protocol', 'The camera gave no usable stream address');
+  }
 
   return { uri: rehost(uri, host), profile, mediaUrl };
 }

@@ -18,7 +18,7 @@ describe('simulated camera', () => {
     vi.runAllTimers();
     expect(seen).toEqual([
       'saved:working', 'saved:failed', 'discover:working', 'discover:done',
-      'video:working', 'video:done',
+      'login:done', 'video:working', 'video:done',
     ]);
   });
 

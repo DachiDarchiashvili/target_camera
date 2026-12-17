@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildProbe, parseProbeMatches } from '@/onvif/discovery';
 import {
+  getStreamUri,
   parseCameraTime,
   parseFault,
   parseMediaUrl,
@@ -45,6 +46,13 @@ describe('requests', () => {
     expect(plain).toContain('<s:Body><tds:GetCapabilities/></s:Body>');
     expect(plain).not.toContain('<s:Header>');
     expect(request('<x/>', '<h/>')).toContain('<s:Header><h/></s:Header>');
+  });
+});
+
+describe('stream request', () => {
+  it('escapes the profile token it was given by the camera', () => {
+    const xml = getStreamUri('a</trt:ProfileToken><x>"&');
+    expect(xml).toContain('<trt:ProfileToken>a&lt;/trt:ProfileToken&gt;&lt;x&gt;&quot;&amp;</trt:ProfileToken>');
   });
 });
 
