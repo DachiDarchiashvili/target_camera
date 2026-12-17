@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { CameraSource } from '@/camera/types';
@@ -14,11 +15,12 @@ type Result = {
 
 /**
  * Real pictures from the camera. Takes one when the screen opens, and then every `everyMs` when given.
- * Without a real camera (`camera.capture` absent) it stays empty and the simulated scene is shown.
+ * Only the screen being shown asks, because earlier screens stay mounted underneath. Without a real camera (`camera.capture` absent) it stays empty and the simulated scene is shown.
  */
 export function useCapture(camera: CameraSource, warp?: Warp, everyMs?: number): Result {
   const [uri, setUri] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const focused = useIsFocused();
   const busy = useRef(false);
   const warpRef = useRef(warp);
   useEffect(() => {
@@ -41,11 +43,12 @@ export function useCapture(camera: CameraSource, warp?: Warp, everyMs?: number):
   }, [camera]);
 
   useEffect(() => {
+    if (!focused) return;
     take();
     if (!everyMs) return;
     const timer = setInterval(take, everyMs);
     return () => clearInterval(timer);
-  }, [take, everyMs]);
+  }, [take, everyMs, focused]);
 
   return { uri, error, retake: take };
 }

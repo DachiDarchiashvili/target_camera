@@ -64,7 +64,8 @@ class VideoStream(
 
   data class CapturedFile(val path: String, val width: Int, val height: Int)
 
-  @Volatile private var pending: Request? = null
+  // Every screen that wants a picture waits here, and the next picture answers all of them.
+  private val pending = java.util.concurrent.CopyOnWriteArrayList<Request>()
 
   /** Must be called on the main thread. [done] runs once, on the main thread. */
   fun start(url: String, expectedWidth: Int, expectedHeight: Int, done: (Result<Pair<Int, Int>>) -> Unit) {
@@ -129,9 +130,14 @@ class VideoStream(
         val size = Pair(image.width, image.height)
         main.post { onStarted?.invoke(Result.success(size)); onStarted = null }
       }
-      val request = pending ?: return
-      pending = null
-      request.done(runCatching { save(image, request) })
+      if (pending.isEmpty()) return
+      val waiting = pending.toList()
+      pending.removeAll(waiting)
+      // One JPEG serves everyone; each request then cuts its own picture out of it.
+      val jpeg = runCatching { toJpeg(image) }
+      for (request in waiting) {
+        request.done(jpeg.mapCatching { save(it, image.width, image.height, request) })
+      }
     } finally {
       image.close()
     }
@@ -143,22 +149,20 @@ class VideoStream(
       done(Result.failure(IllegalStateException("The video has not started")))
       return
     }
-    pending = Request(src, dst, outWidth, outHeight, done)
+    val request = Request(src, dst, outWidth, outHeight, done)
+    pending.add(request)
     // A stalled stream must not leave the caller waiting forever.
     workerHandler.postDelayed({
-      val stuck = pending
-      if (stuck != null) {
-        pending = null
-        stuck.done(Result.failure(IllegalStateException("No new picture arrived from the camera")))
+      if (pending.remove(request)) {
+        request.done(Result.failure(IllegalStateException("No new picture arrived from the camera")))
       }
     }, CAPTURE_MS)
   }
 
-  private fun save(image: Image, request: Request): CapturedFile {
-    val jpeg = toJpeg(image)
+  private fun save(jpeg: ByteArray, imageWidth: Int, imageHeight: Int, request: Request): CapturedFile {
     val file = File.createTempFile("frame", ".jpg", cacheDir)
     try {
-      return write(file, jpeg, image, request)
+      return write(file, jpeg, imageWidth, imageHeight, request)
     } catch (e: Exception) {
       file.delete()
       throw e
@@ -171,10 +175,10 @@ class VideoStream(
     }
   }
 
-  private fun write(file: File, jpeg: ByteArray, image: Image, request: Request): CapturedFile {
+  private fun write(file: File, jpeg: ByteArray, imageWidth: Int, imageHeight: Int, request: Request): CapturedFile {
     if (request.src.size != 8 || request.dst.size != 8 || request.outWidth <= 0) {
       FileOutputStream(file).use { it.write(jpeg) }
-      return CapturedFile(file.absolutePath, image.width, image.height)
+      return CapturedFile(file.absolutePath, imageWidth, imageHeight)
     }
     val source = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
     val out = Bitmap.createBitmap(request.outWidth, request.outHeight, Bitmap.Config.ARGB_8888)
@@ -225,8 +229,8 @@ class VideoStream(
     player = null
     reader?.close()
     reader = null
-    pending?.done?.invoke(Result.failure(IllegalStateException("The video stopped")))
-    pending = null
+    pending.toList().forEach { it.done(Result.failure(IllegalStateException("The video stopped"))) }
+    pending.clear()
     worker.quitSafely()
     cacheDir.listFiles()?.forEach { it.delete() }
   }
