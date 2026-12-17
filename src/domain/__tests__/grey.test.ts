@@ -42,7 +42,9 @@ describe('meanOffset', () => {
   it('median offset ignores a small dark spot', () => {
     const rnd = noise(1);
     const ref = paint(50, 50, () => 200);
-    const frame = paint(50, 50, (x, y) => (x > 20 && x < 26 && y > 20 && y < 26 ? 30 : 170 + rnd() * 4));
+    const frame = paint(50, 50, (x, y) =>
+      x > 20 && x < 26 && y > 20 && y < 26 ? 30 : 170 + rnd() * 4,
+    );
     const offset = meanOffset(ref, frame, 0, 0);
     expect(offset).toBeGreaterThanOrEqual(29);
     expect(offset).toBeLessThanOrEqual(31);

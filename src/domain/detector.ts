@@ -1,4 +1,4 @@
-import { findBlobs, type Grey } from "./grey";
+import { estimateShift, findBlobs, meanOffset, type Grey } from './grey';
 
 export type DetectorConfig = {
   /** How many grey levels darker than the reference a pixel must be to count as changed. */
@@ -34,7 +34,10 @@ export const defaultConfig = (holePx = 8): DetectorConfig => {
   };
 };
 
-export type DetectorStatus = "learning" | "watching" | "paused";
+/** Grey levels a shift must improve the match by before it is believed. */
+const MIN_SHIFT_GAIN = 0.3;
+
+export type DetectorStatus = 'learning' | 'watching' | 'paused';
 
 type Candidate = { x: number; y: number; seen: number };
 
@@ -56,7 +59,7 @@ export type Detector = {
 
 export const createDetector = (config: DetectorConfig): Detector => ({
   config,
-  status: "learning",
+  status: 'learning',
   sum: null,
   learned: 0,
   reference: null,
@@ -78,27 +81,52 @@ export function step(
   frame: Grey,
 ): { detector: Detector; hits: { x: number; y: number }[] } {
   const c = d.config;
-  if (d.status === "learning") {
+  if (d.status === 'learning') {
     const sum = d.sum ?? new Float32Array(frame.data.length);
     for (let i = 0; i < sum.length; i++) sum[i] += frame.data[i];
     const learned = d.learned + 1;
-    if (learned < c.referenceFrames)
-      return { detector: { ...d, sum, learned }, hits: [] };
+    if (learned < c.referenceFrames) return { detector: { ...d, sum, learned }, hits: [] };
     const data = new Uint8Array(sum.length);
     for (let i = 0; i < sum.length; i++) data[i] = Math.round(sum[i] / learned);
     const reference = { width: frame.width, height: frame.height, data };
     return {
-      detector: { ...d, status: "watching", sum: null, learned, reference },
+      detector: { ...d, status: 'watching', sum: null, learned, reference },
       hits: [],
     };
   }
 
   const ref = d.reference!;
-  const mask = new Uint8Array(frame.data.length);
-  for (let i = 0; i < mask.length; i++)
-    mask[i] = ref.data[i] - frame.data[i] > c.darker ? 1 : 0;
+  // Cancel shake and light. On a plain picture every shift looks the same, so trust one only when it clearly helps.
+  const found = estimateShift(ref, frame, c.maxShift);
+  const trusted = found.gain > MIN_SHIFT_GAIN;
+  const dx = trusted ? found.dx : 0;
+  const dy = trusted ? found.dy : 0;
+  const offset = meanOffset(ref, frame, dx, dy);
+  const mask = new Uint8Array(ref.data.length);
+  let changed = 0;
+  let overlap = 0;
+  for (let y = 0; y < ref.height; y++) {
+    const fy = y + dy;
+    if (fy < 0 || fy >= frame.height) continue;
+    for (let x = 0; x < ref.width; x++) {
+      const fx = x + dx;
+      if (fx < 0 || fx >= frame.width) continue;
+      overlap++;
+      if (ref.data[y * ref.width + x] - frame.data[fy * frame.width + fx] - offset > c.darker) {
+        mask[y * ref.width + x] = 1;
+        changed++;
+      }
+    }
+  }
 
-  const blobs = findBlobs(mask, frame.width, frame.height).filter((b) => {
+  // A big change (a person, a shadow) or a shake too big to cancel: wait until things settle.
+  if ((trusted && found.atEdge) || changed > c.pauseFraction * overlap) {
+    return { detector: { ...d, status: 'paused', candidates: [], steady: 0 }, hits: [] };
+  }
+  const steady = d.steady + 1;
+  const status = d.status === 'paused' && steady < c.confirmFrames ? 'paused' : 'watching';
+
+  const blobs = findBlobs(mask, ref.width, ref.height).filter((b) => {
     if (b.area < c.minArea || b.area > c.maxArea) return false;
     return (b.area / (b.width * b.height)) * (4 / Math.PI) >= c.minRound;
   });
@@ -106,18 +134,16 @@ export function step(
   const hits: { x: number; y: number }[] = [];
   const candidates: Candidate[] = [];
   for (const b of blobs) {
-    const near = d.candidates.find(
-      (k) => Math.hypot(k.x - b.x, k.y - b.y) <= c.holePx / 2,
-    );
+    const near = d.candidates.find((k) => Math.hypot(k.x - b.x, k.y - b.y) <= c.holePx / 2);
     const seen = (near?.seen ?? 0) + 1;
     if (seen >= c.confirmFrames) {
       hits.push({ x: b.x, y: b.y });
-      paint(ref, frame, b);
+      paint(ref, frame, b, dx, dy);
     } else {
       candidates.push({ x: b.x, y: b.y, seen });
     }
   }
-  return { detector: { ...d, candidates }, hits };
+  return { detector: { ...d, status, steady, candidates }, hits };
 }
 
 /** Copies the frame into the reference around a blob, so the hole becomes part of the background. */
@@ -125,6 +151,8 @@ function paint(
   ref: Grey,
   frame: Grey,
   b: { x: number; y: number; width: number; height: number },
+  dx: number,
+  dy: number,
 ) {
   const pad = 2;
   const x0 = Math.max(0, Math.floor(b.x - b.width / 2) - pad);
@@ -132,7 +160,12 @@ function paint(
   const y0 = Math.max(0, Math.floor(b.y - b.height / 2) - pad);
   const y1 = Math.min(ref.height, Math.ceil(b.y + b.height / 2) + pad);
   for (let y = y0; y < y1; y++) {
-    for (let x = x0; x < x1; x++)
-      ref.data[y * ref.width + x] = frame.data[y * frame.width + x];
+    for (let x = x0; x < x1; x++) {
+      const fx = x + dx;
+      const fy = y + dy;
+      if (fx >= 0 && fx < frame.width && fy >= 0 && fy < frame.height) {
+        ref.data[y * ref.width + x] = frame.data[fy * frame.width + fx];
+      }
+    }
   }
 }

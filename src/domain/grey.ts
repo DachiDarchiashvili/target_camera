@@ -14,13 +14,15 @@ function overlap(g: Grey, dx: number, dy: number) {
 /**
  * The whole-pixel shift within ±max such that `ref(x, y)` best matches `frame(x + dx, y + dy)`,
  * judged by the mean absolute difference over the part that overlaps.
+ * On a plain picture every shift looks alike, so trust a shift only when `gain` is clearly above 0.
  */
 export function estimateShift(
   ref: Grey,
   frame: Grey,
   max: number,
-): { dx: number; dy: number; atEdge: boolean } {
+): { dx: number; dy: number; atEdge: boolean; gain: number } {
   let best = { dx: 0, dy: 0, cost: Infinity };
+  let zeroCost = Infinity;
   for (let dy = -max; dy <= max; dy++) {
     for (let dx = -max; dx <= max; dx++) {
       const { x0, x1, y0, y1 } = overlap(ref, dx, dy);
@@ -31,13 +33,24 @@ export function estimateShift(
         for (let x = x0; x < x1; x++, r++, f++) sum += Math.abs(ref.data[r] - frame.data[f]);
       }
       const cost = sum / Math.max(1, (x1 - x0) * (y1 - y0));
+      if (dx === 0 && dy === 0) zeroCost = cost;
       // On a tie, prefer the smaller shift.
-      if (cost < best.cost - 1e-9 || (Math.abs(cost - best.cost) <= 1e-9 && Math.abs(dx) + Math.abs(dy) < Math.abs(best.dx) + Math.abs(best.dy))) {
+      if (
+        cost < best.cost - 1e-9 ||
+        (Math.abs(cost - best.cost) <= 1e-9 &&
+          Math.abs(dx) + Math.abs(dy) < Math.abs(best.dx) + Math.abs(best.dy))
+      ) {
         best = { dx, dy, cost };
       }
     }
   }
-  return { dx: best.dx, dy: best.dy, atEdge: Math.abs(best.dx) === max || Math.abs(best.dy) === max };
+  return {
+    dx: best.dx,
+    dy: best.dy,
+    atEdge: Math.abs(best.dx) === max || Math.abs(best.dy) === max,
+    // How much better the best shift is than no shift, in grey levels; near 0 on a plain picture.
+    gain: zeroCost - best.cost,
+  };
 }
 
 /** Median of `ref − frame` over the overlap, so a few dark spots do not move it. */
@@ -72,8 +85,13 @@ export function findBlobs(mask: Uint8Array, width: number, height: number): Blob
   const stack: number[] = [];
   for (let start = 0; start < mask.length; start++) {
     if (!mask[start] || seen[start]) continue;
-    let area = 0, sx = 0, sy = 0;
-    let minX = width, maxX = 0, minY = height, maxY = 0;
+    let area = 0,
+      sx = 0,
+      sy = 0;
+    let minX = width,
+      maxX = 0,
+      minY = height,
+      maxY = 0;
     seen[start] = 1;
     stack.push(start);
     while (stack.length) {
@@ -87,7 +105,12 @@ export function findBlobs(mask: Uint8Array, width: number, height: number): Blob
       if (x > maxX) maxX = x;
       if (y < minY) minY = y;
       if (y > maxY) maxY = y;
-      const next = [x > 0 ? i - 1 : -1, x < width - 1 ? i + 1 : -1, y > 0 ? i - width : -1, y < height - 1 ? i + width : -1];
+      const next = [
+        x > 0 ? i - 1 : -1,
+        x < width - 1 ? i + 1 : -1,
+        y > 0 ? i - width : -1,
+        y < height - 1 ? i + width : -1,
+      ];
       for (const j of next) {
         if (j >= 0 && mask[j] && !seen[j]) {
           seen[j] = 1;
@@ -95,7 +118,13 @@ export function findBlobs(mask: Uint8Array, width: number, height: number): Blob
         }
       }
     }
-    blobs.push({ x: sx / area, y: sy / area, area, width: maxX - minX + 1, height: maxY - minY + 1 });
+    blobs.push({
+      x: sx / area,
+      y: sy / area,
+      area,
+      width: maxX - minX + 1,
+      height: maxY - minY + 1,
+    });
   }
   return blobs;
 }
