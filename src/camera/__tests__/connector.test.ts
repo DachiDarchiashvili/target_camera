@@ -10,7 +10,7 @@ const MEDIA = 'http://192.168.1.64/onvif/media_service';
 type Video = NonNullable<Parameters<typeof createConnector>[0]['video']>;
 
 function setup(
-  options: { probe?: () => Promise<string[]>; loginOk?: (body: string) => boolean; video?: Video } = {},
+  options: { probe?: () => Promise<string[]>; loginOk?: (body: string) => boolean; video?: Video; profiles?: string } = {},
 ) {
   const posted: string[] = [];
   const env: Env = {
@@ -22,7 +22,7 @@ function setup(
       const allowed = options.loginOk ? options.loginOk(body) : true;
       if (!allowed) return { status: 400, text: fx.fault('ter:NotAuthorized', 'Sender not authorized') };
       if (/GetCapabilities/.test(body)) return { status: 200, text: fx.capabilities(MEDIA) };
-      if (/GetProfiles/.test(body)) return { status: 200, text: fx.profiles };
+      if (/GetProfiles/.test(body)) return { status: 200, text: options.profiles ?? fx.profiles };
       return { status: 200, text: fx.streamUri('rtsp://192.168.1.64:554/live/main') };
     },
   };
@@ -62,7 +62,7 @@ describe('automatic connection', () => {
     expect(updates.find((u) => u.id === 'discover' && u.status === 'done')!.detail).toBe(
       'Found IT7-PCS at 192.168.1.64',
     );
-    expect(lastOf(updates).detail).toContain('2560×1440 H.265');
+    expect(lastOf(updates).detail).toContain('640×360 H.264');
     expect(connector.stream?.uri).toBe('rtsp://192.168.1.64:554/live/main');
   });
 
@@ -172,14 +172,27 @@ describe('video', () => {
   it('starts the stream with the login and the size the camera promised', async () => {
     const started: unknown[][] = [];
     const video: Video = {
-      start: async (...args) => { started.push(args); return { width: 2560, height: 1440 }; },
+      start: async (...args) => { started.push(args); return { width: 640, height: 360 }; },
       stop: () => {},
     };
     const { connector } = setup({ video });
     const updates = await run(connector, { kind: 'auto', credentials: login });
-    expect(started).toEqual([['rtsp://admin:p%40ss@192.168.1.64:554/live/main', 2560, 1440]]);
+    expect(started).toEqual([['rtsp://admin:p%40ss@192.168.1.64:554/live/main', 640, 360]]);
     expect(summary(updates).slice(-2)).toEqual(['video:working', 'video:done']);
-    expect(lastOf(updates).detail).toBe('Video is playing: 2560×1440 H.265');
+    expect(lastOf(updates).detail).toBe('Video is playing: 640×360 H.264');
+  });
+
+  it('does not try to play H.265, and says how to fix it', async () => {
+    let started = 0;
+    const video: Video = { start: async () => { started++; return { width: 1, height: 1 }; }, stop: () => {} };
+    const { connector } = setup({
+      video,
+      profiles: fx.profiles.replace('<tt:Encoding>H264</tt:Encoding>', '<tt:Encoding>H265</tt:Encoding>'),
+    });
+    const last = lastOf(await run(connector, { kind: 'auto', credentials: null }));
+    expect(started).toBe(0);
+    expect(last).toMatchObject({ id: 'video', status: 'failed' });
+    expect(last.detail).toMatch(/H\.265.*H\.264/);
   });
 
   it('reports why the video did not start', async () => {

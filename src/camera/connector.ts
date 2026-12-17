@@ -66,6 +66,15 @@ export function createConnector({ probe, env, video }: Deps): Connector {
         emit({ id: 'video', status: 'done', detail: `Stream found${what ? `: ${what}` : ''}. ${NO_VIDEO_NOTE}` });
         return;
       }
+      if (encoding.toUpperCase() === 'H265') {
+        // The player crashes on this camera's H.265 description, so do not start it.
+        emit({
+          id: 'video',
+          status: 'failed',
+          detail: `The camera sends H.265, which cannot be played yet. Set its stream to H.264 in the camera's own settings.`,
+        });
+        return;
+      }
       emit({ id: 'video', status: 'working', detail: 'Waiting for the first frames…' });
       try {
         const size = await video.start(withCredentials(found.uri, input.credentials), width, height);
