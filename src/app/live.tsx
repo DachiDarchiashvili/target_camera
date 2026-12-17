@@ -107,7 +107,7 @@ export default function LiveScreen() {
             </View>
           )}
           <View style={styles.row}>
-            <Button flex={1} label="Recalibrate" onPress={() => { deselect(); router.push('/calibrate/shape'); }} />
+            <Button flex={1} label="Recalibrate" onPress={() => { deselect(); router.push('/calibrate/position'); }} />
             <Button flex={2} variant="primary" label="Sight correction" onPress={() => router.push('/sight')} />
           </View>
         </>

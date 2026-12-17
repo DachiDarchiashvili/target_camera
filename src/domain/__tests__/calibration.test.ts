@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   defaultHandles,
+  positionGuides,
   frameToTarget,
   moveHandle,
   pixelsPerHole,
@@ -76,5 +77,22 @@ describe('default handles', () => {
     expect(defaultHandles('circle', frame)).toEqual([
       { x: 1280, y: 360 }, { x: 1640, y: 720 }, { x: 1280, y: 1080 }, { x: 920, y: 720 },
     ]);
+  });
+});
+
+describe('positioning guides', () => {
+  it('draws thirds lines and a centre cross, as [x1, y1, x2, y2], in frame pixels', () => {
+    expect(positionGuides({ width: 2400, height: 1200 })).toEqual({
+      thirds: [
+        [800, 0, 800, 1200],
+        [1600, 0, 1600, 1200],
+        [0, 400, 2400, 400],
+        [0, 800, 2400, 800],
+      ],
+      cross: [
+        [1200 - 60, 600, 1200 + 60, 600],
+        [1200, 600 - 60, 1200, 600 + 60],
+      ],
+    });
   });
 });

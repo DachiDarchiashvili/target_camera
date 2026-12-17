@@ -80,3 +80,24 @@ export function defaultHandles(shape: Shape, frame: Size): Quad {
   const [a, b, c, d] = targetPoints(shape, side, side);
   return [a, b, c, d].map((p) => ({ x: left + p.x, y: top + p.y })) as Quad;
 }
+
+type Segment = [number, number, number, number];
+
+/** Lines to help square the camera to the target: thirds, and a cross at the centre. */
+export function positionGuides({ width, height }: Size): { thirds: Segment[]; cross: Segment[] } {
+  const arm = width * 0.025;
+  const cx = width / 2;
+  const cy = height / 2;
+  return {
+    thirds: [
+      [width / 3, 0, width / 3, height],
+      [(2 * width) / 3, 0, (2 * width) / 3, height],
+      [0, height / 3, width, height / 3],
+      [0, (2 * height) / 3, width, (2 * height) / 3],
+    ],
+    cross: [
+      [cx - arm, cy, cx + arm, cy],
+      [cx, cy - arm, cx, cy + arm],
+    ],
+  };
+}

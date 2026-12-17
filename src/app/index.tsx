@@ -111,7 +111,7 @@ export default function StartScreen() {
     if (distance === null) return;
     dispatch({ type: 'setupSaved', setup: { distanceM: distance, caliberId, customMm } });
     setSheet(null);
-    router.push('/calibrate/shape');
+    router.push('/calibrate/position');
   };
 
   return (
