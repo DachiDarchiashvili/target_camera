@@ -71,7 +71,7 @@ export function createConnector({ probe, env }: Deps): Connector {
             id: 'login',
             status: 'failed',
             needsLogin: true,
-            detail: credentials ? 'Wrong username or password' : 'This camera needs a login',
+            detail: credentials ? 'Wrong username or password' : `${hostOf(serviceUrl)} needs a login`,
           });
         } else {
           emit({ id: 'login', status: 'failed', detail: error.message });
@@ -111,7 +111,8 @@ export function createConnector({ probe, env }: Deps): Connector {
           emit({ id: 'discover', status: 'failed', detail: error instanceof Error ? error.message : 'The search failed' });
           return;
         }
-        const devices = [...new Map(replies.flatMap(parseProbeMatches).map((d) => [d.id, d])).values()];
+        // The first answer for a camera wins, so a later look-alike cannot take its place.
+        const devices = [...new Map(replies.flatMap(parseProbeMatches).reverse().map((d) => [d.id, d])).values()].reverse();
         if (devices.length === 0) {
           emit({
             id: 'discover',

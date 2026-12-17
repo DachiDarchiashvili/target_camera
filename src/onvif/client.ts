@@ -35,9 +35,16 @@ export class OnvifError extends Error {
 
 const hostOf = (url: string) => /^\w+:\/\/(?:[^@/]*@)?([^/:]+)/.exec(url)?.[1] ?? '';
 
-/** The same address on `host`, keeping scheme, port and path and dropping any login. */
-export const rehost = (url: string, host: string): string =>
-  url.replace(/^(\w+:\/\/)(?:[^@/]*@)?[^/:]+/, `$1${host}`);
+/**
+ * The same address on `host`, or null when the address looks built to confuse a parser:
+ * a login, a backslash, a space, or no clear scheme and host.
+ */
+export function safeRehost(url: string, host: string): string | null {
+  const match = /^(\w+:\/\/)([^/?#]*)(.*)$/.exec(url);
+  if (!match || /[@\\\s]/.test(match[2])) return null;
+  const port = /:\d+$/.exec(match[2])?.[0] ?? '';
+  return `${match[1]}${host}${port}${match[3]}`;
+}
 
 const isoSeconds = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z');
 
@@ -84,20 +91,19 @@ export async function connectOnvif(
   }
 
   const advertised = parseMediaUrl(await call(serviceUrl, getCapabilities));
-  // Only http addresses are followed, and always on the host the camera was reached on.
-  const mediaUrl = advertised && /^https?:\/\//i.test(advertised)
-    ? rehost(advertised, host)
-    : serviceUrl.replace(/\/[^/]*$/, '/media_service');
+  // Only addresses with the same scheme are followed, and always on the host the camera was reached on.
+  const scheme = /^(\w+):/.exec(serviceUrl)?.[1].toLowerCase();
+  const media = advertised && new RegExp(`^${scheme}://`, 'i').test(advertised) ? safeRehost(advertised, host) : null;
+  const mediaUrl = media ?? serviceUrl.replace(/\/[^/]*$/, '/media_service');
 
   const profiles = parseProfiles(await call(mediaUrl, getProfiles));
   // The main stream is the largest picture.
   const profile = profiles.sort((a, b) => b.width * b.height - a.width * a.height)[0];
   if (!profile) throw new OnvifError('protocol', 'The camera lists no video stream');
 
-  const uri = parseStreamUri(await call(mediaUrl, getStreamUri(profile.token)));
-  if (!uri || !/^rtsps?:\/\//i.test(uri)) {
-    throw new OnvifError('protocol', 'The camera gave no usable stream address');
-  }
+  const advertisedUri = parseStreamUri(await call(mediaUrl, getStreamUri(profile.token)));
+  const uri = advertisedUri && /^rtsps?:\/\//i.test(advertisedUri) ? safeRehost(advertisedUri, host) : null;
+  if (!uri) throw new OnvifError('protocol', 'The camera gave no usable stream address');
 
-  return { uri: rehost(uri, host), profile, mediaUrl };
+  return { uri, profile, mediaUrl };
 }

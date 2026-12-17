@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { connectOnvif, OnvifError, rehost, type Env } from '@/onvif/client';
+import { connectOnvif, OnvifError, safeRehost, type Env } from '@/onvif/client';
 import { passwordDigest } from '@/onvif/security';
 import * as fx from './fixtures';
 
@@ -114,6 +114,23 @@ describe('connectOnvif', () => {
     await expect(connectOnvif(env, DEVICE, null)).rejects.toMatchObject({ kind: 'protocol' });
   });
 
+  it.each([
+    'rtsp://evil.com\\@192.168.1.64/live',
+    'rtsp://192.168.1.64@evil.com/live',
+    'rtsp://a@b@evil.com/live',
+    'rtsp://evil.com /live',
+  ])('refuses a stream address with a tricky authority: %s', async (uri) => {
+    const { env } = fakeCamera({ stream: fx.streamUri(uri) });
+    await expect(connectOnvif(env, DEVICE, null)).rejects.toMatchObject({ kind: 'protocol' });
+  });
+
+  it('keeps an https camera on https for the media service', async () => {
+    const SECURE = 'https://192.168.1.64/onvif/device_service';
+    const { env, calls } = fakeCamera({ capabilities: fx.capabilities('http://192.168.1.64/onvif/media_service') });
+    await connectOnvif(env, SECURE, null);
+    expect(calls[2].url).toBe('https://192.168.1.64/onvif/media_service');
+  });
+
   it('fails clearly when there is no video profile', async () => {
     const { env } = fakeCamera({ profiles: fx.profiles.replace(/<trt:Profiles[\s\S]*<\/trt:Profiles>/, '') });
     const error = await connectOnvif(env, DEVICE, null).catch((e) => e);
@@ -122,10 +139,14 @@ describe('connectOnvif', () => {
   });
 });
 
-describe('rehost', () => {
+describe('safeRehost', () => {
   it.each([
-    ['rtsp://10.0.0.5:554/a/b?x=1', 'rtsp://192.168.1.64:554/a/b?x=1'],
-    ['rtsp://user:pw@10.0.0.5/a', 'rtsp://192.168.1.64/a'],
-    ['http://camera.local/onvif/x', 'http://192.168.1.64/onvif/x'],
-  ])('%s', (input, want) => expect(rehost(input, '192.168.1.64')).toBe(want));
+    ['rtsp://10.0.0.5:554/a', 'rtsp://192.168.1.64:554/a'],
+    ['http://10.0.0.5/a?x=@y', 'http://192.168.1.64/a?x=@y'],
+  ])('%s', (input, want) => expect(safeRehost(input, '192.168.1.64')).toBe(want));
+
+  it.each(['rtsp://a@b@evil.com/x', 'rtsp://evil.com\\@h/x', 'rtsp://h /x', 'rtsp://h@evil.com/x', 'nonsense'])(
+    'refuses %s',
+    (input) => expect(safeRehost(input, '192.168.1.64')).toBeNull(),
+  );
 });

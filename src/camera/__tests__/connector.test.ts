@@ -88,6 +88,18 @@ describe('automatic connection', () => {
     expect(posted.length).toBeGreaterThan(4);
   });
 
+  it('shows which address wants the login, and keeps the first camera that answered', async () => {
+    const spoof = fx.probeMatches('http://10.9.9.9/onvif/device_service', 'onvif://www.onvif.org/name/Other')
+      .replace('urn:uuid:8f1c-0001', 'urn:uuid:8f1c-0001');
+    const { connector } = setup({
+      probe: async () => [fx.defaultProbeMatches, spoof],
+      loginOk: (body) => body.includes('Security'),
+    });
+    const last = lastOf(await run(connector, { kind: 'auto', credentials: null }));
+    expect(last).toMatchObject({ id: 'login', needsLogin: true });
+    expect(last.detail).toContain('192.168.1.64');
+  });
+
   it('asks again, with a different message, after a wrong password', async () => {
     const { connector } = setup({ loginOk: () => false });
     const last = lastOf(await run(connector, { kind: 'auto', credentials: { username: 'admin', password: 'no' } }));
