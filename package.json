@@ -56,5 +56,11 @@
     "typecheck": "tsc --noEmit",
     "release": "node scripts/release.js"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "css-what": "^8.1.0",
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.19"
+    }
+  }
 }
