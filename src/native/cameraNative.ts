@@ -34,6 +34,8 @@ type CameraNative = {
    */
   showWatching(title: string, text: string): Promise<void>;
   endWatching(): Promise<void>;
+  /** Leaves the app without closing its screen, however the app was opened. */
+  moveToBackground(): Promise<void>;
   /** `onStreamLost` fires once when a playing stream stops sending pictures or fails. */
   addListener(eventName: 'onStreamLost', listener: (event: { message: string }) => void): Subscription;
   /** `onWatchStopped` fires when the user ends the session from the notification or the recent apps. */

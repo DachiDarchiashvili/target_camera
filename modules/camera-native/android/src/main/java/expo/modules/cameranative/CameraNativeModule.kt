@@ -18,8 +18,16 @@ class CameraNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CameraNative")
 
-    // Sent once when a playing stream stops sending pictures or fails, so the app can reconnect.
-    Events("onStreamLost")
+    // onStreamLost: once when a playing stream stops sending pictures or fails, so the app can reconnect.
+    // onWatchStopped: the user ended the session from the notification or the recent apps.
+    Events("onStreamLost", "onWatchStopped")
+
+    OnCreate {
+      WatchService.onStopped = {
+        stopStream()
+        sendEvent("onWatchStopped")
+      }
+    }
 
     // Runs off the main thread. Returns every reply heard until the time is up.
     AsyncFunction("probeOnvif") { message: String, timeoutMs: Int ->
@@ -49,8 +57,7 @@ class CameraNativeModule : Module() {
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("stopStream") {
-      stream?.stop()
-      stream = null
+      stopStream()
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("captureFrame") { src: List<Double>, dst: List<Double>, outWidth: Int, outHeight: Int, promise: Promise ->
@@ -100,13 +107,34 @@ class CameraNativeModule : Module() {
       StateStore.write(context.applicationContext, json)
     }
 
+    // Keeps the app running off the screen, under a notification with these words.
+    AsyncFunction("showWatching") { title: String, text: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("The app is not ready yet")
+      WatchService.show(context.applicationContext, title, text)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("endWatching") {
+      appContext.reactContext?.let { WatchService.stop(it.applicationContext) }
+    }.runOnQueue(Queues.MAIN)
+
+    // Leaves the app without closing its screen, however the app was opened.
+    AsyncFunction("moveToBackground") {
+      appContext.currentActivity?.moveTaskToBack(true)
+    }.runOnQueue(Queues.MAIN)
+
     OnDestroy {
-      stream?.stop()
-      stream = null
+      WatchService.onStopped = null
+      appContext.reactContext?.let { WatchService.stop(it.applicationContext) }
+      stopStream()
     }
   }
 
-  private var stream: VideoStream? = null
+  @Volatile private var stream: VideoStream? = null
+
+  private fun stopStream() {
+    stream?.stop()
+    stream = null
+  }
 
   private fun probe(message: String, timeoutMs: Int): List<String> {
     val context = appContext.reactContext

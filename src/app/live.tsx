@@ -1,7 +1,7 @@
 import { useKeepAwake } from 'expo-keep-awake';
-import { Redirect, router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Redirect, router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { Button } from '@/components/Button';
@@ -22,6 +22,7 @@ import { groupHits, highlighted } from '@/domain/grouping';
 import { pickHit } from '@/domain/hits';
 import { aimForShot, groupCorrections, nextAimShot } from '@/domain/sight';
 import { useCapture } from '@/hooks/useCapture';
+import { cameraNative } from '@/native/cameraNative';
 import { useAppStore } from '@/store/AppStore';
 import { useWatchSession } from '@/store/WatchProvider';
 
@@ -33,8 +34,18 @@ const ZOOM_PIXELS = 1600;
 /** Wait between pictures on the live view. */
 const REFRESH_MS = 600;
 
+/** Back leaves the app but keeps the session: Android would otherwise close an app opened from a link. */
+const leaveOnBack = () => {
+  const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+    cameraNative?.moveToBackground().catch(() => {});
+    return cameraNative !== null;
+  });
+  return () => subscription.remove();
+};
+
 export default function LiveScreen() {
   useKeepAwake();
+  useFocusEffect(useCallback(leaveOnBack, []));
   const { state, dispatch, camera } = useAppStore();
   const { link, detection, relearn } = useWatchSession();
   const window = useWindowDimensions();

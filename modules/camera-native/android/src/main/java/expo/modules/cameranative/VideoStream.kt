@@ -2,11 +2,8 @@ package expo.modules.cameranative
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.ImageFormat
 import android.graphics.Matrix
-import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.YuvImage
 import android.media.Image
@@ -26,9 +23,10 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.rtsp.RtspMediaSource
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
 
 /** One playing RTSP stream, and the ability to save its next picture as a JPEG file. */
 @OptIn(UnstableApi::class)
@@ -44,7 +42,6 @@ class VideoStream(
     mkdirs()
     listFiles()?.forEach { it.delete() }
   }
-  private val saved = ArrayDeque<File>()
   private val main = Handler(Looper.getMainLooper())
   private val worker = HandlerThread("camera-frames").apply { start() }
   private val workerHandler = Handler(worker.looper)
@@ -52,7 +49,7 @@ class VideoStream(
   private var player: ExoPlayer? = null
   private var reader: ImageReader? = null
   private var onStarted: ((Result<Pair<Int, Int>>) -> Unit)? = null
-  private var started = false
+  @Volatile private var started = false
   private var released = false
   private var lost = false
   @Volatile private var lastFrameAt = 0L
@@ -78,9 +75,13 @@ class VideoStream(
 
   data class CapturedFile(val path: String, val width: Int, val height: Int)
 
+  // The rest belongs to the frame thread, which also closes the reader: nothing can be asked of, or
+  // read from, a stream that has ended.
+  private val saved = ArrayDeque<File>()
+
   // Every screen that wants a picture waits here, and the next picture answers all of them.
-  private val pending = java.util.concurrent.CopyOnWriteArrayList<Request>()
-  private val grayPending = java.util.concurrent.CopyOnWriteArrayList<GrayRequest>()
+  private val pending = mutableListOf<Request>()
+  private val grayPending = mutableListOf<GrayRequest>()
 
   /** Must be called on the main thread. [done] runs once, on the main thread. */
   fun start(url: String, expectedWidth: Int, expectedHeight: Int, done: (Result<Pair<Int, Int>>) -> Unit) {
@@ -157,17 +158,13 @@ class VideoStream(
       }
       if (grayPending.isNotEmpty()) {
         val waitingGray = grayPending.toList()
-        grayPending.removeAll(waitingGray)
+        grayPending.clear()
         for (request in waitingGray) request.done(runCatching { toGray(image, request) })
       }
       if (pending.isEmpty()) return
       val waiting = pending.toList()
-      pending.removeAll(waiting)
-      // One JPEG serves everyone; each request then cuts its own picture out of it.
-      val jpeg = runCatching { toJpeg(image) }
-      for (request in waiting) {
-        request.done(jpeg.mapCatching { save(it, image.width, image.height, request) })
-      }
+      pending.clear()
+      for (request in waiting) request.done(runCatching { save(image, request) })
     } finally {
       image.close()
     }
@@ -179,14 +176,19 @@ class VideoStream(
       done(Result.failure(IllegalStateException("The video has not started")))
       return
     }
-    val request = Request(src, dst, outWidth, outHeight, done)
-    pending.add(request)
-    // A stalled stream must not leave the caller waiting forever.
-    workerHandler.postDelayed({
-      if (pending.remove(request)) {
-        request.done(Result.failure(IllegalStateException("No new picture arrived from the camera")))
-      }
-    }, CAPTURE_MS)
+    ask(pending, Request(src, dst, outWidth, outHeight, done), done)
+  }
+
+  /** Puts a request in line for the next picture. Its caller always gets an answer. */
+  private fun <R, T> ask(line: MutableList<R>, request: R, done: (Result<T>) -> Unit) {
+    val asked = workerHandler.post {
+      line.add(request)
+      // A stalled stream must not leave the caller waiting forever.
+      workerHandler.postDelayed({
+        if (line.remove(request)) done(Result.failure(IllegalStateException("No new picture arrived from the camera")))
+      }, CAPTURE_MS)
+    }
+    if (!asked) done(Result.failure(IllegalStateException(STOPPED)))
   }
 
   /** Asks for the next picture as raw grey bytes. [done] runs on the frame thread. */
@@ -199,13 +201,7 @@ class VideoStream(
       done(Result.failure(IllegalArgumentException("The grey picture size is not usable")))
       return
     }
-    val request = GrayRequest(src, dst, outWidth, outHeight, done)
-    grayPending.add(request)
-    workerHandler.postDelayed({
-      if (grayPending.remove(request)) {
-        request.done(Result.failure(IllegalStateException("No new picture arrived from the camera")))
-      }
-    }, CAPTURE_MS)
+    ask(grayPending, GrayRequest(src, dst, outWidth, outHeight, done), done)
   }
 
   /**
@@ -220,13 +216,9 @@ class VideoStream(
     val warp = r.src.size == 8 && r.dst.size == 8
     val src = if (warp) r.src else floatArrayOf(0f, 0f, w.toFloat(), 0f, w.toFloat(), h.toFloat(), 0f, h.toFloat())
     val dst = if (warp) r.dst else floatArrayOf(0f, 0f, ow.toFloat(), 0f, ow.toFloat(), oh.toFloat(), 0f, oh.toFloat())
-    // Maps a point of the flat output back to the camera picture.
-    val matrix = Matrix()
-    if (!matrix.setPolyToPoly(dst, 0, src, 0, 4)) throw IllegalArgumentException("The target corners do not make a shape")
-    val m = FloatArray(9)
-    matrix.getValues(m)
+    val m = backTo(src, dst)
     val plane = image.planes[0]
-    val buffer = plane.buffer
+    val luma = bytesOf(plane.buffer)
     val stride = plane.rowStride
     val out = ByteArray(ow * oh)
     val steps = 3
@@ -240,7 +232,7 @@ class VideoStream(
             val d = m[6] * x + m[7] * y + m[8]
             val px = ((m[0] * x + m[1] * y + m[2]) / d).toInt().coerceIn(0, w - 1)
             val py = ((m[3] * x + m[4] * y + m[5]) / d).toInt().coerceIn(0, h - 1)
-            sum += buffer.get(py * stride + px).toInt() and 0xFF
+            sum += luma[py * stride + px].toInt() and 0xFF
           }
         }
         out[oy * ow + ox] = (sum / (steps * steps)).toByte()
@@ -249,40 +241,76 @@ class VideoStream(
     return out
   }
 
-  private fun save(jpeg: ByteArray, imageWidth: Int, imageHeight: Int, request: Request): CapturedFile {
+  private fun save(image: Image, request: Request): CapturedFile {
     val file = File.createTempFile("frame", ".jpg", cacheDir)
-    try {
-      return write(file, jpeg, imageWidth, imageHeight, request)
-    } catch (e: Exception) {
-      file.delete()
-      throw e
-    } finally {
-      // Only the newest few pictures are kept; the screens show the latest one.
-      synchronized(saved) {
-        saved.addLast(file)
-        while (saved.size > KEEP_FILES) saved.removeFirst().delete()
-      }
-    }
-  }
+    saved.addLast(file)
+    // Only the newest few pictures are kept; the screens show the latest one.
+    while (saved.size > KEEP_FILES) saved.removeFirst().delete()
 
-  private fun write(file: File, jpeg: ByteArray, imageWidth: Int, imageHeight: Int, request: Request): CapturedFile {
-    if (request.src.size != 8 || request.dst.size != 8 || request.outWidth <= 0) {
-      FileOutputStream(file).use { it.write(jpeg) }
-      return CapturedFile(file.absolutePath, imageWidth, imageHeight)
+    if (request.src.size != 8 || request.dst.size != 8 || request.outWidth <= 0 || request.outHeight <= 0) {
+      FileOutputStream(file).use { writeWhole(image, it) }
+      return CapturedFile(file.absolutePath, image.width, image.height)
     }
-    val source = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)
-    val out = Bitmap.createBitmap(request.outWidth, request.outHeight, Bitmap.Config.ARGB_8888)
-    val matrix = Matrix()
-    // Corners of the target in the picture go to the corners of the flat output.
-    matrix.setPolyToPoly(request.src, 0, request.dst, 0, 4)
-    Canvas(out).drawBitmap(source, matrix, Paint(Paint.FILTER_BITMAP_FLAG))
-    source.recycle()
-    FileOutputStream(file).use { out.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-    out.recycle()
+    val flat = straighten(image, request)
+    FileOutputStream(file).use { flat.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+    flat.recycle()
     return CapturedFile(file.absolutePath, request.outWidth, request.outHeight)
   }
 
-  private fun toJpeg(image: Image): ByteArray {
+  /** The target cut out of the picture in colour, its corners moved to the corners of the output. */
+  private fun straighten(image: Image, request: Request): Bitmap {
+    val w = image.width
+    val h = image.height
+    val ow = request.outWidth
+    val oh = request.outHeight
+    val m = backTo(request.src, request.dst)
+    val (yPlane, uPlane, vPlane) = image.planes
+    val luma = bytesOf(yPlane.buffer)
+    val u = bytesOf(uPlane.buffer)
+    val v = bytesOf(vPlane.buffer)
+    val stride = yPlane.rowStride
+    val pixels = IntArray(ow * oh)
+    for (oy in 0 until oh) {
+      val y = oy + 0.5f
+      for (ox in 0 until ow) {
+        val x = ox + 0.5f
+        val d = m[6] * x + m[7] * y + m[8]
+        // Brightness is blended from the four nearest pixels, whose centres are half a pixel in.
+        val sx = ((m[0] * x + m[1] * y + m[2]) / d - 0.5f).coerceIn(0f, w - 1.001f)
+        val sy = ((m[3] * x + m[4] * y + m[5]) / d - 0.5f).coerceIn(0f, h - 1.001f)
+        val px = sx.toInt()
+        val py = sy.toInt()
+        val fx = sx - px
+        val fy = sy - py
+        val at = py * stride + px
+        val top = (luma[at].toInt() and 0xFF) * (1 - fx) + (luma[at + 1].toInt() and 0xFF) * fx
+        val bottom = (luma[at + stride].toInt() and 0xFF) * (1 - fx) + (luma[at + stride + 1].toInt() and 0xFF) * fx
+        val light = top * (1 - fy) + bottom * fy
+        // Colour comes at half size, so the nearest value is enough.
+        val cb = (u[(py / 2) * uPlane.rowStride + (px / 2) * uPlane.pixelStride].toInt() and 0xFF) - 128
+        val cr = (v[(py / 2) * vPlane.rowStride + (px / 2) * vPlane.pixelStride].toInt() and 0xFF) - 128
+        val r = (light + 1.402f * cr).toInt().coerceIn(0, 255)
+        val g = (light - 0.344f * cb - 0.714f * cr).toInt().coerceIn(0, 255)
+        val b = (light + 1.772f * cb).toInt().coerceIn(0, 255)
+        pixels[oy * ow + ox] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+      }
+    }
+    return Bitmap.createBitmap(pixels, ow, oh, Bitmap.Config.ARGB_8888)
+  }
+
+  /** A plane's bytes in an array, which is much quicker to read one by one than the camera's buffer. */
+  private fun bytesOf(buffer: ByteBuffer): ByteArray =
+    buffer.duplicate().run { rewind(); ByteArray(remaining()).also { get(it) } }
+
+  /** The 3x3 matrix that maps a point of the flat output (`dst`) back to the camera picture (`src`). */
+  private fun backTo(src: FloatArray, dst: FloatArray): FloatArray {
+    val matrix = Matrix()
+    if (!matrix.setPolyToPoly(dst, 0, src, 0, 4)) throw IllegalArgumentException("The target corners do not make a shape")
+    return FloatArray(9).also { matrix.getValues(it) }
+  }
+
+  /** Writes the whole camera picture as a JPEG. */
+  private fun writeWhole(image: Image, out: OutputStream) {
     val w = image.width
     val h = image.height
     val nv21 = ByteArray(w * h * 3 / 2)
@@ -301,9 +329,7 @@ class VideoStream(
         nv21[pos++] = u.buffer.get(row * u.rowStride + col * u.pixelStride)
       }
     }
-    val out = ByteArrayOutputStream()
-    YuvImage(nv21, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), 92, out)
-    return out.toByteArray()
+    YuvImage(nv21, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), JPEG_QUALITY, out)
   }
 
   /** Reports a stream that was playing and no longer is. Runs on the main thread, at most once. */
@@ -329,20 +355,27 @@ class VideoStream(
     if (callback != null) main.post { callback(Result.failure(IllegalStateException(message))) }
   }
 
-  /** Stops playback and frees everything. Call on the main thread. */
+  /** Stops playback and frees everything. Everyone still waiting is told. Call on the main thread. */
   fun stop() {
+    if (released) return
     released = true
     main.removeCallbacksAndMessages(null)
+    onStarted?.invoke(Result.failure(IllegalStateException(STOPPED)))
+    onStarted = null
     player?.release()
     player = null
-    reader?.close()
+    val ending = reader
     reader = null
-    pending.toList().forEach { it.done(Result.failure(IllegalStateException("The video stopped"))) }
-    pending.clear()
-    grayPending.toList().forEach { it.done(Result.failure(IllegalStateException("The video stopped"))) }
-    grayPending.clear()
+    workerHandler.post {
+      ending?.close()
+      pending.forEach { it.done(Result.failure(IllegalStateException(STOPPED))) }
+      pending.clear()
+      grayPending.forEach { it.done(Result.failure(IllegalStateException(STOPPED))) }
+      grayPending.clear()
+      // Not the whole folder: a stream that replaces this one is already saving there.
+      saved.forEach { it.delete() }
+    }
     worker.quitSafely()
-    cacheDir.listFiles()?.forEach { it.delete() }
   }
 
   private companion object {
@@ -352,5 +385,7 @@ class VideoStream(
     const val STALL_CHECK_MS = 1000L
     const val KEEP_FILES = 3
     const val MAX_GRAY_PIXELS = 400 * 400
+    const val JPEG_QUALITY = 92
+    const val STOPPED = "The video stopped"
   }
 }

@@ -55,9 +55,14 @@ def fragments(nal):
 def play(client):
     sequence = timestamp = 0
     due = time.time()
+    shown = None
     try:
         while True:
-            for nal in CLIPS[min(flag('holes'), len(CLIPS) - 1)]:
+            holes = min(flag('holes'), len(CLIPS) - 1)
+            if holes != shown:
+                print(f'{time.time():.3f} showing {holes} holes', flush=True)
+                shown = holes
+            for nal in CLIPS[holes]:
                 while flag('stall'):
                     time.sleep(0.1)
                     due = time.time()
