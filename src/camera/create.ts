@@ -4,7 +4,8 @@ import { cameraNative } from '@/native/cameraNative';
 
 import { createConnector, type SavedCamera } from './connector';
 import { httpTransport } from './httpTransport';
-import { createSimulatedCamera, type SimulatedCamera } from './simulated';
+import { createSimulatedCamera } from './simulated';
+import type { CameraSource } from './types';
 
 const PROBE_MS = 3000;
 
@@ -17,7 +18,7 @@ const randomId = () =>
  */
 export function createCamera(
   saved: { get: () => SavedCamera | null; remember: (camera: SavedCamera) => void },
-): SimulatedCamera {
+): CameraSource {
   const simulated = createSimulatedCamera();
   const native = cameraNative;
   if (!native) return simulated;
@@ -43,7 +44,9 @@ export function createCamera(
   });
 
   return {
-    ...simulated,
+    scene: null,
+    // Holes in real pictures are found by the detection loop.
+    onHit: () => () => {},
     // The real frame size once video plays; until then the simulated one keeps the screens laid out.
     get frame() {
       return connector.frameSize ?? simulated.frame;
@@ -56,6 +59,9 @@ export function createCamera(
       ),
     onLink: connector.watch,
     retryNow: connector.retryNow,
+    stop: connector.stop,
+    resume: connector.resume,
+    dispose: connector.dispose,
     captureGray: async (warp: Warp) => {
       const bytes = await native.captureGray(warp.src, warp.dst, warp.outWidth, warp.outHeight);
       const data = new Uint8Array(bytes);

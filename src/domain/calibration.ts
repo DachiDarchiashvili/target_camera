@@ -18,7 +18,23 @@ export const isSilhouette = (shape: Shape): shape is SilhouetteKind =>
   shape === 'silhouetteSquare' || shape === 'silhouetteRound';
 
 /** Handles are in frame pixels: corners TL, TR, BR, BL, or for a circle top, right, bottom, left. */
-export type Calibration = { shape: Shape; handles: Quad; widthCm: number; heightCm: number };
+export type Calibration = {
+  shape: Shape;
+  handles: Quad;
+  widthCm: number;
+  heightCm: number;
+  /** Size of the picture the handles were placed on. Missing in calibrations saved by older versions. */
+  frame?: Size;
+};
+
+/** The middle of the target, in millimetres from its top-left. */
+export const targetCentre = (c: Calibration): Point => ({ x: c.widthCm * 5, y: c.heightCm * 5 });
+
+/** Whether a kept calibration can be used on pictures of this size. */
+export function fitsFrame({ frame, handles }: Calibration, size: Size): boolean {
+  if (frame) return frame.width === size.width && frame.height === size.height;
+  return handles.every((p) => p.x <= size.width && p.y <= size.height);
+}
 
 export const MIN_PIXELS_PER_HOLE = 8;
 
@@ -51,7 +67,7 @@ export function moveHandle(handles: Quad, index: number, to: Point, frame: Size)
 /** How many frame pixels a bullet hole spans at the middle of the target. */
 export function pixelsPerHole(c: Calibration, bulletMm: number): number {
   const toFrame = invert(frameToTarget(c));
-  const centre = { x: c.widthCm * 5, y: c.heightCm * 5 };
+  const centre = targetCentre(c);
   const at = (p: Point) => applyHomography(toFrame, p);
   return Math.min(
     distance(at(centre), at({ x: centre.x + bulletMm, y: centre.y })),

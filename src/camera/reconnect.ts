@@ -1,11 +1,17 @@
+import { later } from '@/timers';
+
 /** What the video link is doing, for the screen. */
-export type Link = { state: 'live' } | { state: 'reconnecting'; attempt: number; detail: string };
+export type Link =
+  | { state: 'live' }
+  | { state: 'reconnecting'; attempt: number; detail: string }
+  /** Stopped by the user, until they resume it. */
+  | { state: 'stopped' };
 
 type Deps = {
   /** Starts the video again. Rejects with a reason if it does not come back. */
   attempt: () => Promise<void>;
   onChange: (link: Link) => void;
-  /** Seconds to wait before each try; the last one repeats. */
+  /** Milliseconds to wait before each try; the last one repeats. */
   delaysMs?: number[];
 };
 
@@ -22,13 +28,13 @@ export type Reconnector = {
 export function createReconnector({ attempt, onChange, delaysMs = [500, 1000, 2000, 4000, 8000] }: Deps): Reconnector {
   let running = false;
   let generation = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancel = () => {};
   let wake: (() => void) | undefined;
 
   const wait = (ms: number) =>
     new Promise<void>((resolve) => {
       wake = resolve;
-      timer = setTimeout(resolve, ms);
+      cancel = later(resolve, ms);
     });
 
   const run = async (reason: string, mine: number) => {
@@ -60,12 +66,12 @@ export function createReconnector({ attempt, onChange, delaysMs = [500, 1000, 20
     },
     retryNow() {
       if (!running) return;
-      clearTimeout(timer);
+      cancel();
       wake?.();
     },
     stop() {
       generation++;
-      clearTimeout(timer);
+      cancel();
       wake?.();
       if (running) {
         running = false;

@@ -1,5 +1,9 @@
 import { requireOptionalNativeModule } from 'expo';
 
+import { waitWith } from '@/timers';
+
+type Subscription = { remove(): void };
+
 type CameraNative = {
   /** Sends `message` to the ONVIF discovery group and returns every reply heard within `timeoutMs`. */
   probeOnvif(message: string, timeoutMs: number): Promise<string[]>;
@@ -23,12 +27,26 @@ type CameraNative = {
    * The next frame as raw 8-bit grey, `outWidth × outHeight` bytes row by row. Same warp rules as
    * `captureFrame`; with no warp the whole frame is scaled to the output size.
    */
+  captureGray(src: number[], dst: number[], outWidth: number, outHeight: number): Promise<Uint8Array>;
   /** Saves the shooting snapshot (JSON text) where the Biallistics content provider can read it. */
   publishState(json: string): Promise<void>;
+  /**
+   * Keeps the app running off the screen, under a notification with these words. Call again to change
+   * them. The first call needs the app on the screen.
+   */
+  showWatching(title: string, text: string): Promise<void>;
+  endWatching(): Promise<void>;
+  /** Resolves after `ms`, also in the background, where JavaScript timers can stop. */
+  wait(ms: number): Promise<void>;
+  /** Leaves the app without closing its screen, however the app was opened. */
+  moveToBackground(): Promise<void>;
   /** `onStreamLost` fires once when a playing stream stops sending pictures or fails. */
-  addListener(eventName: 'onStreamLost', listener: (event: { message: string }) => void): { remove(): void };
-  captureGray(src: number[], dst: number[], outWidth: number, outHeight: number): Promise<Uint8Array>;
+  addListener(eventName: 'onStreamLost', listener: (event: { message: string }) => void): Subscription;
+  /** `onWatchStopped` fires when the user ends the session from the notification or the recent apps. */
+  addListener(eventName: 'onWatchStopped', listener: () => void): Subscription;
 };
 
 /** Null where the native module is not built in, such as Expo Go. */
 export const cameraNative = requireOptionalNativeModule<CameraNative>('CameraNative');
+
+if (cameraNative) waitWith((ms) => cameraNative.wait(ms));

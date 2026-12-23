@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
+import android.os.Handler
+import android.os.Looper
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -18,8 +20,16 @@ class CameraNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("CameraNative")
 
-    // Sent once when a playing stream stops sending pictures or fails, so the app can reconnect.
-    Events("onStreamLost")
+    // onStreamLost: once when a playing stream stops sending pictures or fails, so the app can reconnect.
+    // onWatchStopped: the user ended the session from the notification or the recent apps.
+    Events("onStreamLost", "onWatchStopped")
+
+    OnCreate {
+      WatchService.onStopped = {
+        stopStream()
+        sendEvent("onWatchStopped")
+      }
+    }
 
     // Runs off the main thread. Returns every reply heard until the time is up.
     AsyncFunction("probeOnvif") { message: String, timeoutMs: Int ->
@@ -49,8 +59,7 @@ class CameraNativeModule : Module() {
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("stopStream") {
-      stream?.stop()
-      stream = null
+      stopStream()
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("captureFrame") { src: List<Double>, dst: List<Double>, outWidth: Int, outHeight: Int, promise: Promise ->
@@ -100,13 +109,43 @@ class CameraNativeModule : Module() {
       StateStore.write(context.applicationContext, json)
     }
 
+    // Keeps the app running off the screen, under a notification with these words.
+    AsyncFunction("showWatching") { title: String, text: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("The app is not ready yet")
+      WatchService.show(context.applicationContext, title, text)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("endWatching") {
+      appContext.reactContext?.let { WatchService.stop(it.applicationContext) }
+    }.runOnQueue(Queues.MAIN)
+
+    // A timer that does not depend on the screen. React Native runs JavaScript timers on the screen's
+    // refresh signal, which Samsung stops for apps in the background, even with a foreground service.
+    AsyncFunction("wait") { ms: Double, promise: Promise ->
+      timers.postDelayed({ promise.resolve(null) }, ms.toLong())
+    }
+
+    // Leaves the app without closing its screen, however the app was opened.
+    AsyncFunction("moveToBackground") {
+      appContext.currentActivity?.moveTaskToBack(true)
+    }.runOnQueue(Queues.MAIN)
+
     OnDestroy {
-      stream?.stop()
-      stream = null
+      timers.removeCallbacksAndMessages(null)
+      WatchService.onStopped = null
+      appContext.reactContext?.let { WatchService.stop(it.applicationContext) }
+      stopStream()
     }
   }
 
-  private var stream: VideoStream? = null
+  private val timers = Handler(Looper.getMainLooper())
+
+  @Volatile private var stream: VideoStream? = null
+
+  private fun stopStream() {
+    stream?.stop()
+    stream = null
+  }
 
   private fun probe(message: String, timeoutMs: Int): List<String> {
     val context = appContext.reactContext

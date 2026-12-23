@@ -10,15 +10,22 @@ import {
 
 import type { SavedCamera } from '@/camera/connector';
 import { createCamera } from '@/camera/create';
-import type { SimulatedCamera } from '@/camera/simulated';
+import type { CameraSource } from '@/camera/types';
 import { handoffSnapshot } from '@/domain/handoff';
 import { cameraNative } from '@/native/cameraNative';
 import { load, saveCamera, saveRun, saveSettings, type Loaded } from '@/persistence/storage';
+import { later } from '@/timers';
 
 import { emptyLog } from '@/domain/hits';
 import { initialState, reducer, type Action, type AppState } from './reducer';
 
-type Store = { state: AppState; dispatch: Dispatch<Action>; camera: SimulatedCamera };
+type Store = {
+  state: AppState;
+  dispatch: Dispatch<Action>;
+  camera: CameraSource;
+  /** What is stored could not be read this time, so nothing is saved over it. */
+  storageFailed: boolean;
+};
 
 const PUBLISH_MS = 500;
 const SAVE_MS = 500;
@@ -59,13 +66,14 @@ function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode })
     () => camera.onHit((framePoint) => dispatch({ type: 'hitDetected', framePoint })),
     [camera],
   );
+  useEffect(() => () => camera.dispose(), [camera]);
 
   // Keep the file Biallistics reads up to date. Waits a moment so a burst of changes is saved once.
   const { setup, calibration, log, perGroup, aims } = state;
   useEffect(() => {
     const native = cameraNative;
     if (!native) return;
-    const timer = setTimeout(() => {
+    const cancel = later(() => {
       const snapshot = handoffSnapshot({
         setup,
         calibration,
@@ -76,27 +84,32 @@ function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode })
       });
       native.publishState(JSON.stringify(snapshot)).catch(() => {});
     }, PUBLISH_MS);
-    return () => clearTimeout(timer);
+    return cancel;
   }, [setup, calibration, log.hits, perGroup, aims]);
+
+  const { unreadable } = loaded;
+  const storageFailed = unreadable.settings || unreadable.run;
 
   // Keep what the next run needs. Waits a moment so a burst of changes is saved once.
   const { click, lastGroupOnly } = state;
   useEffect(() => {
-    const timer = setTimeout(() => {
+    if (unreadable.settings) return;
+    const cancel = later(() => {
       saveSettings({ setup, calibration, perGroup, click, lastGroupOnly }).catch(() => {});
     }, SAVE_MS);
-    return () => clearTimeout(timer);
-  }, [setup, calibration, perGroup, click, lastGroupOnly]);
+    return cancel;
+  }, [unreadable, setup, calibration, perGroup, click, lastGroupOnly]);
 
   const { strings, notes, history } = state;
   useEffect(() => {
-    const timer = setTimeout(() => {
+    if (unreadable.run) return;
+    const cancel = later(() => {
       saveRun({ hits: log.hits, nextId: log.nextId, strings, aims, notes, history }).catch(() => {});
     }, SAVE_MS);
-    return () => clearTimeout(timer);
-  }, [log.hits, log.nextId, strings, aims, notes, history]);
+    return cancel;
+  }, [unreadable, log.hits, log.nextId, strings, aims, notes, history]);
 
-  return <StoreContext value={{ state, dispatch, camera }}>{children}</StoreContext>;
+  return <StoreContext value={{ state, dispatch, camera, storageFailed }}>{children}</StoreContext>;
 }
 
 export function useAppStore(): Store {

@@ -28,7 +28,7 @@ type Props = {
   visible: boolean;
   onClose: () => void;
   calibration: Calibration;
-  scene: Scene;
+  scene: Scene | null;
   /** The frozen picture of the straightened target; null draws the simulated one. */
   photo: string | null;
   /** True while a sharper picture is still being taken. */
@@ -148,7 +148,7 @@ function ZoomBody({ onClose, calibration, scene, photo, loading, hits, firstNumb
 
 type ContentProps = {
   calibration: Calibration;
-  scene: Scene;
+  scene: Scene | null;
   photo: string | null;
   hits: Hit[];
   firstNumber: number;

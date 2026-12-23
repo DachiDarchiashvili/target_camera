@@ -9,7 +9,7 @@ export const DESIGN_SCALE = 2560 / 350;
 export const fromDesign = (points: [number, number][]): Quad =>
   points.map(([x, y]) => ({ x: x * DESIGN_SCALE, y: y * DESIGN_SCALE })) as Quad;
 
-export type SimulatedCamera = CameraSource & { scene: Scene; fireTestShot(): void };
+export type SimulatedCamera = CameraSource & { scene: Scene; fireTestShot: () => void };
 
 const videoSteps: StepUpdate[] = [
   { id: 'video', status: 'working', detail: 'Waiting for the first frames' },
@@ -52,6 +52,7 @@ export function createSimulatedCamera({
     scene,
     connect: (on) => play(automaticSteps, on),
     connectManual: (_details, on) => play(videoSteps, on),
+    dispose: () => listeners.clear(),
     onHit(listener) {
       listeners.add(listener);
       return () => {

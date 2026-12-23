@@ -64,14 +64,16 @@ describe('aim plan', () => {
     expect(aimForShot([], 3, centre)).toEqual(centre);
   });
 
-  it('setAim replaces an entry with the same fromShot and keeps the list sorted', () => {
-    let plan = setAim([], 10, a);
-    plan = setAim(plan, 0, b);
-    plan = setAim(plan, 10, b);
+  it('setAim replaces an entry with the same fromShot and keeps earlier ones', () => {
+    const plan = setAim(setAim(setAim([], 0, b), 10, a), 10, b);
     expect(plan).toEqual([
       { fromShot: 0, point: b },
       { fromShot: 10, point: b },
     ]);
+  });
+
+  it('setAim drops aims planned for later shots, so an old one cannot come back', () => {
+    expect(setAim([{ fromShot: 10, point: a }], 5, b)).toEqual([{ fromShot: 5, point: b }]);
   });
 });
 

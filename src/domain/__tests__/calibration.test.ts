@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   defaultHandles,
+  fitsFrame,
   positionGuides,
   frameToTarget,
   moveHandle,
@@ -111,5 +112,25 @@ describe('person silhouettes', () => {
     expect((tr.x - tl.x) / (br.y - tr.y)).toBeCloseTo(0.6);
     expect((tl.x + tr.x) / 2).toBeCloseTo(1280);
     expect((tr.y + br.y) / 2).toBeCloseTo(720);
+  });
+});
+
+describe('fitsFrame', () => {
+  const made = {
+    shape: 'square' as const,
+    handles: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }] as Quad,
+    widthCm: 10,
+    heightCm: 10,
+  };
+  const frame = { width: 2560, height: 1440 };
+
+  it('is true for the same picture size only', () => {
+    expect(fitsFrame({ ...made, frame }, frame)).toBe(true);
+    expect(fitsFrame({ ...made, frame }, { width: 640, height: 368 })).toBe(false);
+  });
+
+  it('for an older calibration without a size, asks that the handles lie inside the picture', () => {
+    expect(fitsFrame(made, frame)).toBe(true);
+    expect(fitsFrame(made, { width: 5, height: 5 })).toBe(false);
   });
 });

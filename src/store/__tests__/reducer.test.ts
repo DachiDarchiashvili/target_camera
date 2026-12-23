@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Calibration } from '@/domain/calibration';
-import { currentSession, initialState, reducer, type Action } from '@/store/reducer';
+import { currentSession, initialState, reducer, setupChangeAffectsShots, type Action } from '@/store/reducer';
 
 const cal: Calibration = {
   shape: 'square',
@@ -67,6 +67,47 @@ describe('aim points', () => {
     expect(ready.click).toEqual({ unit: 'mrad', value: 0.1 });
     const s = reducer(ready, { type: 'clickSet', click: { unit: 'moa', value: 0.25 } });
     expect(s.click).toEqual({ unit: 'moa', value: 0.25 });
+  });
+});
+
+describe('new paper', () => {
+  it.each([
+    ['clear with hits', oneHit, { type: 'cleared' }],
+    ['clear without hits', ready, { type: 'cleared' }],
+    ['calibrate', ready, { type: 'calibrated', calibration: cal }],
+    ['finish a session', oneHit, { type: 'sessionFinished', id: 'a', now: new Date().toISOString(), imageUri: null }],
+  ] as [string, typeof ready, Action][])('%s asks for a new reference picture', (_name, before, action) => {
+    expect(reducer(before, action).paper).toBe(before.paper + 1);
+  });
+
+  it('editing hits does not', () => {
+    const s = [...shot(2), { type: 'undone' } as Action, { type: 'hitDeleted', id: 1 } as Action].reduce(reducer, ready);
+    expect(s.paper).toBe(ready.paper);
+  });
+});
+
+describe('changing the setup with shots on the board', () => {
+  const farther = { ...setup, distanceM: 300 };
+
+  it('needs a decision only when there are shots and something they depend on changed', () => {
+    expect(setupChangeAffectsShots(oneHit, farther)).toBe(true);
+    expect(setupChangeAffectsShots(oneHit, { ...setup, caliberId: '308' })).toBe(true);
+    expect(setupChangeAffectsShots(oneHit, setup)).toBe(false);
+    expect(setupChangeAffectsShots(ready, farther)).toBe(false);
+  });
+
+  it('counts shots cleared from the board earlier in the session', () => {
+    expect(setupChangeAffectsShots(reducer(oneHit, { type: 'cleared' }), farther)).toBe(true);
+  });
+
+  it('a new session keeps the old shots at their old distance', () => {
+    const s = [
+      { type: 'sessionFinished', id: 'a', now: new Date().toISOString(), imageUri: null } as Action,
+      { type: 'setupSaved', setup: farther } as Action,
+    ].reduce(reducer, oneHit);
+    expect(s.history[0]).toMatchObject({ distanceM: 200 });
+    expect(s.setup!.distanceM).toBe(300);
+    expect(s.log.hits).toEqual([]);
   });
 });
 

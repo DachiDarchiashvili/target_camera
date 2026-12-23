@@ -3,7 +3,7 @@ import { frameToTarget, type Calibration } from '@/domain/calibration';
 import { applyHomography, type Point } from '@/domain/geometry';
 import { addHit, deleteHit, emptyLog, moveHit, reorderHit, undo, type HitLog } from '@/domain/hits';
 import { sessionLabel, type SessionRecord, type ShotString } from '@/domain/session';
-import { DEFAULT_CLICK, nextAimShot, setAim, type AimEntry, type ClickValue } from '@/domain/sight';
+import { carryAim, DEFAULT_CLICK, nextAimShot, setAim, type AimEntry, type ClickValue } from '@/domain/sight';
 
 export type Setup = { distanceM: number; caliberId: CaliberId; customMm: number | null };
 
@@ -19,6 +19,8 @@ export type AppState = {
   click: ClickValue;
   /** Highlight only the newest group on the video; older holes stay on the paper unmarked. */
   lastGroupOnly: boolean;
+  /** Goes up whenever the paper may have changed, so detection takes a new reference picture. */
+  paper: number;
   notes: string;
   /** Sessions finished and saved, newest first. */
   history: SessionRecord[];
@@ -33,6 +35,7 @@ export const initialState: AppState = {
   aims: [],
   click: DEFAULT_CLICK,
   lastGroupOnly: false,
+  paper: 0,
   notes: '',
   history: [],
 };
@@ -66,13 +69,15 @@ const liveString = ({ calibration, log }: AppState): ShotString[] =>
       ]
     : [];
 
-/** Moves the board's hits into the session and starts numbering again. */
+const shotStrings = (state: AppState): ShotString[] => [...state.strings, ...liveString(state)];
+
+/** Moves the board's hits into the session and starts numbering again, on what may be new paper. */
 const clearBoard = (state: AppState): AppState => ({
   ...state,
-  strings: [...state.strings, ...liveString(state)],
+  strings: shotStrings(state),
   log: emptyLog,
-  // Numbering restarts, and the last aim carries on from the first shot.
-  aims: state.aims.length ? [{ fromShot: 0, point: state.aims[state.aims.length - 1].point }] : [],
+  aims: carryAim(state.aims),
+  paper: state.paper + 1,
 });
 
 export function reducer(state: AppState, action: Action): AppState {
@@ -122,13 +127,10 @@ export function reducer(state: AppState, action: Action): AppState {
         imageUri: action.imageUri,
       };
       return {
-        ...state,
+        ...clearBoard(state),
         history: [saved, ...state.history],
         strings: [],
-        log: emptyLog,
         notes: '',
-        // The next session starts from the same aim.
-        aims: state.aims.length ? [{ fromShot: 0, point: state.aims[state.aims.length - 1].point }] : [],
       };
     }
     case 'sessionDeleted':
@@ -139,7 +141,7 @@ export function reducer(state: AppState, action: Action): AppState {
 /** This run's shots as a session record, or null before the first shot. */
 export function currentSession(state: AppState): SessionRecord | null {
   const { setup, notes } = state;
-  const strings = [...state.strings, ...liveString(state)];
+  const strings = shotStrings(state);
   if (!setup || strings.length === 0) return null;
   return {
     id: 'current',
@@ -151,4 +153,13 @@ export function currentSession(state: AppState): SessionRecord | null {
     notes,
     imageUri: null,
   };
+}
+
+/** Whether the shots so far would be measured differently after changing to `next`, so the user has to decide. */
+export function setupChangeAffectsShots(state: AppState, next: Setup): boolean {
+  const { setup } = state;
+  if (!setup || shotStrings(state).length === 0) return false;
+  return (
+    setup.distanceM !== next.distanceM || setup.caliberId !== next.caliberId || setup.customMm !== next.customMm
+  );
 }

@@ -3,8 +3,19 @@
   <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <!-- Watching the target while the app is off the screen. Google Play asks about the service type:
+       see docs/release/foreground-service.md. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
 
   <application>
+    <service
+      android:name="expo.modules.cameranative.WatchService"
+      android:exported="false"
+      android:foregroundServiceType="connectedDevice" />
+
     <!-- Biallistics reads the shooting state here; StateProvider checks who is asking. -->
     <provider
       android:name="expo.modules.cameranative.StateProvider"

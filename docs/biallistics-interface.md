@@ -53,4 +53,5 @@ All lengths are millimetres. On the target, `x` runs right and `y` runs down fro
 - `group` is the group of the newest shot, complete or not; `null` before the first shot. `shots` lists all of its shots; `number` counts shots across the whole session.
 - `sizeMm` and `moa` (group size) are `null` for a one-shot group.
 - Angles are the offset divided by the distance. The correction needed at the scope is the opposite of the group centre's offset.
-- Changes reach the file about half a second after they happen in Target Camera.
+- Changes reach the file about half a second after they happen in Target Camera, also while it works in the background.
+- `updatedAt` is when something last changed, not when the camera was last looked at: it stays the same between shots.

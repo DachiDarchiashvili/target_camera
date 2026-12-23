@@ -1,4 +1,4 @@
-import { estimateShift, findBlobs, meanOffset, type Grey } from './grey';
+import { estimateShift, findBlobs, medianOffset, type Grey } from './grey';
 
 export type DetectorConfig = {
   /** How many grey levels darker than the reference a pixel must be to count as changed. */
@@ -122,19 +122,20 @@ export function step(d: Detector, frame: Grey): { detector: Detector; hits: Foun
   const trusted = found.gain > MIN_SHIFT_GAIN;
   const dx = trusted ? found.dx : 0;
   const dy = trusted ? found.dy : 0;
-  const offset = meanOffset(ref, frame, dx, dy);
+  const offset = medianOffset(ref, frame, dx, dy);
   const mask = new Uint8Array(ref.data.length);
   let changed = 0;
   let overlap = 0;
-  for (let y = 0; y < ref.height; y++) {
-    const fy = y + dy;
-    if (fy < 0 || fy >= frame.height) continue;
-    for (let x = 0; x < ref.width; x++) {
-      const fx = x + dx;
-      if (fx < 0 || fx >= frame.width) continue;
-      overlap++;
-      if (ref.data[y * ref.width + x] - frame.data[fy * frame.width + fx] - offset > c.darker) {
-        mask[y * ref.width + x] = 1;
+  const x0 = Math.max(0, -dx);
+  const x1 = Math.min(ref.width, frame.width - dx);
+  const threshold = offset + c.darker;
+  for (let y = Math.max(0, -dy); y < Math.min(ref.height, frame.height - dy); y++) {
+    const row = y * ref.width;
+    const toFrame = (y + dy) * frame.width + dx - row;
+    overlap += x1 - x0;
+    for (let i = row + x0; i < row + x1; i++) {
+      if (ref.data[i] - frame.data[i + toFrame] > threshold) {
+        mask[i] = 1;
         changed++;
       }
     }

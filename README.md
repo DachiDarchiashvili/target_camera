@@ -32,6 +32,12 @@ The first-version features are all built. Most are untested on a real phone and 
   small shake and light changes, pauses when something large moves, and numbers
   each new hole. Holes can also be added, moved, deleted, reordered and undone
   by hand.
+- **In the background:** once the live view opens, detection goes on while you look
+  at another screen or app, or turn the screen off. A notification shows the shot
+  count and has a **Stop** button; swiping the app away from the recent apps also
+  stops it. Hits are kept either way, and **Resume** on the live view starts again
+  with a fresh reference. Some phone makers stop background apps anyway: if that
+  happens, set the app's battery use to *Unrestricted* in Android's settings.
 - **Groups and sight correction:** groups every N shots with size in mm and MOA;
   an aim point per group; clicks up, down, left or right for the scope's click
   value (mrad or MOA presets).
@@ -43,7 +49,10 @@ The first-version features are all built. Most are untested on a real phone and 
   the new address. The setup popup offers **Use saved calibration** when the camera and
   target have not moved. The shots, aim points and notes of the running session
   are kept too, so a restart or crash loses nothing. Needs a new development
-  build, because storage is native code.
+  build, because storage is native code. A saved calibration is offered only for
+  the picture size it was made on. If you change the distance or caliber while
+  the session has shots, the app asks whether that corrects them or starts a new
+  session.
 - **Sessions:** the Sessions screen shows the target picture with its numbered
   hits, the groups and the notes. **Share target image** sends it through the
   Android share sheet. **Finish and save session** keeps the picture and the
@@ -94,8 +103,6 @@ To start the development server without opening a device, run `npm start`.
 4. Edit files under `src/`. The app reloads on save. Press `r` in the terminal to
    reload by hand, or `shift+m` for more tools.
 
-If you change `.env`, restart with a cleared cache: `npx expo start -c`.
-
 Expo Go only includes the native modules of the Expo SDK version it supports. If
 the app fails to start there, or a native feature is missing, build a development
 build instead: `npx expo run:android` (needs Android Studio and the Android SDK),
@@ -104,30 +111,16 @@ then run `npm start` and open that build.
 Useful checks: `npm test` (unit tests), `npm run typecheck`, `npm run lint`,
 and `npx expo-doctor` (project health).
 
-## Configure third-party services
-
-Copy `.env.example` to `.env`. The app reads public settings from it. Use `.env.local` for machine-specific
-overrides. Git ignores both.
-
-**Keep secrets out of `EXPO_PUBLIC_*` variables.** Expo embeds these values in
-the app bundle, even when they come from `.env.local`.
-
-The [service configuration](src/config/third-party-services.ts) treats missing
-or blank values as unset. Each service is marked as configured when all values
-in its row are present.
-
-| Service | Public environment variables |
-| --- | --- |
-| API | `EXPO_PUBLIC_API_BASE_URL` and `EXPO_PUBLIC_API_KEY` |
-| Analytics | `EXPO_PUBLIC_ANALYTICS_API_KEY` |
-| Maps | `EXPO_PUBLIC_MAPS_API_KEY` |
-
 ## Find your way around
 
 - [Routes and screens](src/app/) — Start with [the root layout](src/app/_layout.tsx) for navigation and [the home screen](src/app/index.tsx) for the main UI.
 - [Components](src/components/) — Shared controls and views.
 - [Constants](src/constants/) — Theme colors, typography, and other shared values.
-- [Store](src/store/) — App state.
+- [Store](src/store/) — App state, and [the provider](src/store/WatchProvider.tsx) that keeps detection going on every screen and in the background.
+- [Camera](src/camera/) — Finding, playing and reconnecting the camera, and the detection loop.
+- [Domain](src/domain/) — Calibration, detection, groups and sight maths, without React.
+- [Native module](modules/camera-native/) — Video, pictures, the background service and the Biallistics provider.
+- [Test camera](scripts/test-camera/) — A pretend camera for trying all of this without the real one.
 
 ## Check changes
 
@@ -168,6 +161,9 @@ The workflow builds the version in `app.json`, which the release script sets to
 match the tag. The Android `versionCode` is incremented automatically by EAS.
 
 ### One-time setup
+
+Before the first release that watches in the background, declare its foreground
+service in the Play Console: [what to enter](docs/release/foreground-service.md).
 
 1. Run the first build from your machine, so EAS can create the Android
    signing key (CI cannot): `npx eas-cli build -p android --profile production`.

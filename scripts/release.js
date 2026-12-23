@@ -57,8 +57,12 @@ app.expo.version = next;
 pkg.version = next;
 writeJson('app.json', app);
 writeJson('package.json', pkg);
+const lock = readJson('package-lock.json');
+lock.version = next;
+lock.packages[''].version = next;
+writeJson('package-lock.json', lock);
 
-git('add', 'app.json', 'package.json');
+git('add', 'app.json', 'package.json', 'package-lock.json');
 git('commit', '-m', `Release ${tag}`);
 git('tag', '-a', tag, '-m', `Release ${tag}`);
 console.log(`committed and tagged ${tag}`);
