@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CameraSource } from '@/camera/types';
 import type { Warp } from '@/domain/calibration';
 
+import { useAppActive } from './useAppActive';
+
 type Result = {
   /** Image file of the latest real picture; null while simulated or before the first one arrives. */
   uri: string | null;
@@ -15,12 +17,16 @@ type Result = {
 
 /**
  * Real pictures from the camera. Takes one when the screen opens, and then every `everyMs` when given.
- * Only the screen being shown asks, because earlier screens stay mounted underneath. Without a real camera (`camera.capture` absent) it stays empty and the simulated scene is shown.
+ * Only the screen being shown asks, because earlier screens stay mounted underneath and the app keeps
+ * running in the background. Without a real camera (`camera.capture` absent) it stays empty and the
+ * simulated scene is shown.
  */
 export function useCapture(camera: CameraSource, warp?: Warp, everyMs?: number): Result {
   const [uri, setUri] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const active = useAppActive();
   const focused = useIsFocused();
+  const visible = active && focused;
   const busy = useRef(false);
   const warpRef = useRef(warp);
   useEffect(() => {
@@ -43,12 +49,12 @@ export function useCapture(camera: CameraSource, warp?: Warp, everyMs?: number):
   }, [camera]);
 
   useEffect(() => {
-    if (!focused) return;
+    if (!visible) return;
     take();
     if (!everyMs) return;
     const timer = setInterval(take, everyMs);
     return () => clearInterval(timer);
-  }, [take, everyMs, focused]);
+  }, [take, everyMs, visible]);
 
   return { uri, error, retake: take };
 }

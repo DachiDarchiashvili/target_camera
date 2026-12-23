@@ -35,12 +35,13 @@ const stops: (() => void)[] = [];
 afterEach(() => stops.splice(0).forEach((stop) => stop()));
 
 function watch() {
-  const t = { holes: [] as Point[], fail: false, hits: [] as Point[], seen: [] as Detection[], grabs: 0, stop: () => {} };
+  const t = { holes: [] as Point[], fail: false, held: false, hits: [] as Point[], seen: [] as Detection[], grabs: 0, stop: () => {} };
   t.stop = startDetection({
     calibration,
     caliberMm: 6.7,
     frameMs: 1,
     errorMs: 1,
+    held: () => t.held,
     grab: async (warp) => {
       t.grabs++;
       if (t.fail) throw new Error('No new picture');
@@ -85,6 +86,20 @@ describe('detection loop', () => {
     await frames(12);
     expect(t.hits).toHaveLength(1);
     expect(t.seen.at(-1)).toEqual({ status: 'watching', error: null, moved: false });
+  });
+
+  it('looks at nothing while held, then goes on with the same reference', async () => {
+    const { t, frames } = watch();
+    await frames(8);
+    t.held = true;
+    await new Promise((r) => setTimeout(r, 10));
+    const grabs = t.grabs;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(t.grabs).toBe(grabs);
+    t.holes = [{ x: 50, y: 50 }];
+    t.held = false;
+    await frames(12);
+    expect(t.hits).toHaveLength(1);
   });
 
   it('takes no more pictures once stopped', async () => {

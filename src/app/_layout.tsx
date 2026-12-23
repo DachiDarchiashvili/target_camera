@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Colors } from '@/constants/theme';
 import { AppStoreProvider } from '@/store/AppStore';
+import { WatchProvider } from '@/store/WatchProvider';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -29,7 +30,9 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <AppStoreProvider>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background } }} />
+        <WatchProvider>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background } }} />
+        </WatchProvider>
       </AppStoreProvider>
     </GestureHandlerRootView>
   );

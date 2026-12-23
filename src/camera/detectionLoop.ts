@@ -21,6 +21,8 @@ type Options = {
   /** A new hole, in millimetres from the target's top-left. */
   onHit: (mm: Point) => void;
   onChange: (detection: Detection) => void;
+  /** True while the camera or target is being moved on purpose: nothing is looked at. */
+  held?: () => boolean;
   frameMs?: number;
   /** Wait after a picture that did not come. */
   errorMs?: number;
@@ -33,6 +35,7 @@ export function startDetection({
   caliberMm,
   onHit,
   onChange,
+  held = () => false,
   frameMs = 100,
   errorMs = 500,
 }: Options): () => void {
@@ -53,7 +56,16 @@ export function startDetection({
     onChange(next);
   };
 
+  /** Drops half-confirmed spots and waits for steady frames before trusting the picture again. */
+  const pause = () => {
+    if (detector.status === 'watching') detector = { ...detector, status: 'paused', candidates: [], steady: 0 };
+  };
+
   const look = async (): Promise<boolean> => {
+    if (held()) {
+      pause();
+      return true;
+    }
     try {
       const frame = await grab(warp);
       if (stopped) return true;
@@ -65,9 +77,8 @@ export function startDetection({
       return true;
     } catch (e) {
       if (stopped) return false;
-      // Pictures went missing, so what was seen before cannot be trusted to match what comes next:
-      // drop half-confirmed spots and wait for steady frames again.
-      if (detector.status === 'watching') detector = { ...detector, status: 'paused', candidates: [], steady: 0 };
+      // Pictures went missing, so what was seen before cannot be trusted to match what comes next.
+      pause();
       show({ ...shown, error: e instanceof Error ? e.message : 'No picture from the camera' });
       return false;
     }

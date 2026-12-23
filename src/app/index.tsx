@@ -12,10 +12,15 @@ import { ProgressHeader } from '@/components/ProgressHeader';
 import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { StepCard } from '@/components/StepCard';
+import { StorageNotice } from '@/components/StorageNotice';
 import { Colors, Fonts } from '@/constants/theme';
 import { CALIBERS, type CaliberId } from '@/domain/calibers';
+import { fitsFrame } from '@/domain/calibration';
+import type { Size } from '@/domain/geometry';
 import { parsePositive } from '@/domain/input';
+import { shotCount } from '@/domain/session';
 import { useAppStore } from '@/store/AppStore';
+import { currentSession, setupChangeAffectsShots } from '@/store/reducer';
 
 type Steps = Record<StepId, { status: StepStatus; detail: string }>;
 /** Which connection attempt is running; a new object restarts it. */
@@ -37,18 +42,22 @@ const initialSteps: Steps = {
   video: { status: 'waiting', detail: 'Waiting for the first frames' },
 };
 
-/** Marks the automatic steps as abandoned when the details are typed instead. */
+/** Marks the automatic steps as abandoned when the details are typed instead; the rest starts over. */
 const skipAutomatic = (steps: Steps): Steps => {
   const skip = (step: Steps[StepId]) =>
     step.status === 'done' ? step : { status: 'failed' as const, detail: 'Skipped' };
-  return { ...steps, saved: skip(steps.saved), discover: skip(steps.discover) };
+  return { ...initialSteps, saved: skip(steps.saved), discover: skip(steps.discover) };
 };
 
 export default function StartScreen() {
   const { state, dispatch, camera } = useAppStore();
   const [run, setRun] = useState<Run | null>({ manual: null, credentials: null });
   const [steps, setSteps] = useState(initialSteps);
-  const [sheet, setSheet] = useState<'manual' | 'login' | 'setup' | null>(null);
+  const [sheet, setSheet] = useState<'manual' | 'login' | 'setup' | 'changed' | null>(null);
+  /** Size of the camera's picture, once video plays. */
+  const [frame, setFrame] = useState<Size | null>(null);
+  /** Where to go once the changed distance or caliber has been settled. */
+  const [next, setNext] = useState<'calibrate' | 'live'>('calibrate');
 
   const [needsLogin, setNeedsLogin] = useState(false);
 
@@ -68,7 +77,10 @@ export default function StartScreen() {
         setNeedsLogin(true);
         setSheet('login');
       }
-      if (id === 'video' && status === 'done') setSheet('setup');
+      if (id === 'video' && status === 'done') {
+        setFrame(camera.frame);
+        setSheet('setup');
+      }
     };
     return run.manual
       ? camera.connectManual(run.manual, on)
@@ -88,7 +100,8 @@ export default function StartScreen() {
   };
   const enterManually = () => {
     setRun(null);
-    setSteps(skipAutomatic);
+    // A video that already plays goes on until other details are used.
+    if (!videoReady) setSteps(skipAutomatic);
     setSheet('manual');
   };
   const closeManual = () => (videoReady ? setSheet(null) : restart());
@@ -107,18 +120,32 @@ export default function StartScreen() {
       ? { manual: { ...r.manual, username, password }, credentials: null }
       : { manual: null, credentials: { username, password } }));
   };
-  const saveSetup = () => {
-    if (distance === null) return false;
-    dispatch({ type: 'setupSaved', setup: { distanceM: distance, caliberId, customMm } });
-    setSheet(null);
-    return true;
-  };
-  const toCalibration = () => {
-    if (saveSetup()) router.push('/calibrate/position');
-  };
+  const calibration = state.calibration;
   // The calibration kept from last time is good while the camera and target have not moved.
-  const useSavedCalibration = () => {
-    if (saveSetup()) router.replace('/live');
+  const canReuse = calibration !== null && frame !== null && fitsFrame(calibration, frame);
+  const session = currentSession(state);
+  const setup = distance === null ? null : { distanceM: distance, caliberId, customMm };
+
+  const saveSetup = (to: 'calibrate' | 'live') => {
+    if (!setup) return;
+    dispatch({ type: 'setupSaved', setup });
+    setSheet(null);
+    if (to === 'live') router.replace('/live');
+    else router.push('/calibrate/position');
+  };
+  /** Shots already on record were measured at the old distance and caliber, so ask what to do with them. */
+  const goOn = (to: 'calibrate' | 'live') => {
+    if (!setup || !setupChangeAffectsShots(state, setup)) {
+      saveSetup(to);
+      return;
+    }
+    setNext(to);
+    setSheet('changed');
+  };
+  const startNewSession = () => {
+    const now = new Date();
+    dispatch({ type: 'sessionFinished', id: `session-${now.getTime()}`, now: now.toISOString(), imageUri: null });
+    saveSetup(next);
   };
 
   return (
@@ -135,6 +162,7 @@ export default function StartScreen() {
         <Text style={styles.simulated}>{camera.capture ? 'Live camera' : 'Simulated camera'}</Text>
       </View>
 
+      <StorageNotice />
       {STEP_IDS.map((id) => (
         <StepCard
           key={id}
@@ -190,18 +218,33 @@ export default function StartScreen() {
         {caliberId === 'custom' && (
           <Field label="Bullet diameter, mm" value={customText} onChangeText={setCustomText} keyboardType="decimal-pad" />
         )}
-        {state.calibration && (
-          <Button variant="primary" label="Use saved calibration" disabled={!canContinue} onPress={useSavedCalibration} />
+        {canReuse && (
+          <Button variant="primary" label="Use saved calibration" disabled={!canContinue} onPress={() => goOn('live')} />
         )}
         <Button
-          variant={state.calibration ? undefined : 'primary'}
-          label={state.calibration ? 'Calibrate again' : 'Continue to calibration'}
+          variant={canReuse ? undefined : 'primary'}
+          label={calibration ? 'Calibrate again' : 'Continue to calibration'}
           disabled={!canContinue}
-          onPress={toCalibration}
+          onPress={() => goOn('calibrate')}
         />
-        {state.calibration && (
-          <Text style={styles.sheetText}>Use the saved calibration only if the camera and target have not moved.</Text>
+        {calibration && (
+          <Text style={styles.sheetText}>
+            {canReuse
+              ? 'Use the saved calibration only if the camera and target have not moved.'
+              : 'The saved calibration was made on a picture of another size, so it cannot be used.'}
+          </Text>
         )}
+      </BottomSheet>
+
+      <BottomSheet visible={sheet === 'changed'} onClose={() => setSheet('setup')} title="What about your earlier shots?">
+        <Text style={styles.sheetText}>
+          {session && `This session has ${shotCount(session)} shots recorded at ${session.distanceM} m with ${session.caliber}.`}
+        </Text>
+        <Button variant="primary" label="New session: keep them as they are" onPress={startNewSession} />
+        <Text style={styles.sheetText}>Saves those shots in Sessions with the old distance and caliber.</Text>
+        <Button label="Correction: recalculate them" onPress={() => saveSetup(next)} />
+        <Text style={styles.sheetText}>Use this when the old distance or caliber was entered wrong.</Text>
+        <Button label="Back" onPress={() => setSheet('setup')} />
       </BottomSheet>
     </Screen>
   );

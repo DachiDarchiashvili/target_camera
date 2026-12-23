@@ -7,6 +7,7 @@ export function keepImage(tempUri: string, id: string): string {
   folder.create({ idempotent: true, intermediates: true });
   const target = new File(folder, `${id.replace(/[^\w-]/g, '_')}.png`);
   new File(tempUri).copy(target, { overwrite: true });
+  deleteImage(tempUri);
   return target.uri;
 }
 

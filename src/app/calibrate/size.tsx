@@ -24,26 +24,15 @@ export default function SizeScreen() {
   const [heightText, setHeightText] = useState(last ? String(last.heightCm) : '');
 
   const { setup } = state;
-  // The live preview asks the camera for the cut-out target, so it needs the size before the checks below.
-  const previewWidth = parsePositive(widthText);
-  const previewHeight = params.shape === 'square' ? previewWidth : parsePositive(heightText);
-  const previewWarp =
-    params.shape && params.handles && previewWidth && previewHeight
-      ? warpFor({
-          shape: params.shape,
-          handles: JSON.parse(params.handles) as Quad,
-          widthCm: previewWidth,
-          heightCm: previewHeight,
-        }, 600)
-      : undefined;
-  const photo = useCapture(camera, previewWarp, 1000);
-  if (!setup || !params.shape || !params.handles) return <Redirect href="/" />;
-
-  const shape = params.shape;
+  const { shape, handles } = params;
   const widthCm = parsePositive(widthText);
   const heightCm = shape === 'square' ? widthCm : parsePositive(heightText);
   const calibration: Calibration | null =
-    widthCm && heightCm ? { shape, handles: JSON.parse(params.handles) as Quad, widthCm, heightCm } : null;
+    shape && handles && widthCm && heightCm
+      ? { shape, handles: JSON.parse(handles) as Quad, widthCm, heightCm, frame: camera.frame }
+      : null;
+  const photo = useCapture(camera, calibration ? warpFor(calibration, 600) : undefined, 1000);
+  if (!setup || !shape || !handles) return <Redirect href="/" />;
 
   const bullet = bulletMm(setup.caliberId, setup.customMm)!;
   const pixels = calibration ? pixelsPerHole(calibration, bullet) : null;
@@ -71,7 +60,7 @@ export default function SizeScreen() {
     <Screen
       header={<ProgressHeader step={2} />}
       title="Real size"
-      subtitle={`${camera.capture ? 'Live camera.' : 'Simulated camera.'} ${isSilhouette(params.shape ?? 'square') ? 'Measure the box around the figure, from shoulder to shoulder and from the top of the head to the bottom, and enter it.' : 'Measure the outlined area and enter it.'}`}
+      subtitle={`${camera.capture ? 'Live camera.' : 'Simulated camera.'} ${isSilhouette(shape) ? 'Measure the box around the figure, from shoulder to shoulder and from the top of the head to the bottom, and enter it.' : 'Measure the outlined area and enter it.'}`}
       footer={
         <View style={styles.row}>
           <Button flex={1} label="Adjust shape" onPress={() => router.back()} />

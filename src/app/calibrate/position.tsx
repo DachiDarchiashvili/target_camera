@@ -6,7 +6,7 @@ import { Button } from '@/components/Button';
 import { FrameView } from '@/components/FrameView';
 import { ProgressHeader } from '@/components/ProgressHeader';
 import { Screen } from '@/components/Screen';
-import { Colors, Fonts } from '@/constants/theme';
+import { Colors } from '@/constants/theme';
 import { positionGuides } from '@/domain/calibration';
 import { useCapture } from '@/hooks/useCapture';
 import { useAppStore } from '@/store/AppStore';
@@ -52,11 +52,6 @@ export default function PositionScreen() {
           <Path d={toPath(guides.thirds)} stroke="#fff" strokeOpacity={0.35} strokeWidth={stroke} />
           <Path d={toPath(guides.cross)} stroke={Colors.accent} strokeWidth={stroke * 2} />
         </FrameView>
-        {real && live.uri === null && (
-          <View pointerEvents="none" style={styles.waiting}>
-            <Text style={styles.waitingText}>Waiting for the camera…</Text>
-          </View>
-        )}
       </View>
       {live.error && <Text style={styles.error}>{live.error}</Text>}
       {real && <Text style={styles.size}>{frame.width}×{frame.height} pixels</Text>}
@@ -70,8 +65,6 @@ export default function PositionScreen() {
 }
 
 const styles = StyleSheet.create({
-  waiting: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  waitingText: { color: Colors.text, fontFamily: Fonts.medium, fontSize: 15 },
   error: { color: Colors.accent, fontSize: 14 },
   size: { color: Colors.muted, fontSize: 13, textAlign: 'center' },
   tips: { gap: 8 },

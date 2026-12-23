@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { load, saveRun } from '@/persistence/storage';
+
 const store = vi.hoisted(() => ({ values: {} as Record<string, string>, failures: 0, reads: 0 }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
@@ -17,8 +19,6 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   },
 }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: async () => null, setItemAsync: async () => {} }));
-
-import { load, saveRun } from '@/persistence/storage';
 
 const run = { hits: [{ id: 1, x: 1, y: 2 }], nextId: 2, strings: [], aims: [], notes: 'windy', history: [] };
 

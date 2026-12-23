@@ -12,7 +12,7 @@ import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { TouchSurface } from '@/components/TouchSurface';
 import { Colors } from '@/constants/theme';
-import { defaultHandles, isSilhouette, moveHandle, targetPoints, type Shape } from '@/domain/calibration';
+import { defaultHandles, fitsFrame, isSilhouette, moveHandle, targetPoints, type Shape } from '@/domain/calibration';
 import { applyHomography, distance, homographyFrom, type Point, type Quad } from '@/domain/geometry';
 import { silhouetteOutline } from '@/domain/silhouette';
 import { useCapture } from '@/hooks/useCapture';
@@ -53,7 +53,11 @@ export default function ShapeScreen() {
   const real = camera.capture !== undefined;
   // A real frame has its own size, so the first handles are laid out on it; the simulated ones use the design's.
   const startHandles = (next: Shape) => (real ? defaultHandles(next, camera.frame) : defaults(next));
-  const [handles, setHandles] = useState<Quad>(state.calibration?.handles ?? startHandles(shape));
+  const [handles, setHandles] = useState<Quad>(() => {
+    // Handles placed on a picture of another size would be in the wrong place.
+    const kept = state.calibration;
+    return kept && fitsFrame(kept, camera.frame) ? kept.handles : startHandles(shape);
+  });
   const [drag, setDrag] = useState<number | null>(null);
   const photo = useCapture(camera);
 

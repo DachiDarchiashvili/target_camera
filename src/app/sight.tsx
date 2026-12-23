@@ -3,10 +3,12 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Circle, Path } from 'react-native-svg';
 
 import { Button } from '@/components/Button';
+import { Crosshair } from '@/components/Crosshair';
 import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { TargetView, targetViewSize } from '@/components/TargetView';
 import { Colors, Fonts } from '@/constants/theme';
+import { targetCentre } from '@/domain/calibration';
 import { groupHits, sightGroup } from '@/domain/grouping';
 import { aimForShot, CLICK_PRESETS, clickLabel, sightCorrection } from '@/domain/sight';
 import { describeCorrection } from '@/domain/sightText';
@@ -25,11 +27,13 @@ export default function SightScreen() {
   const { setup, calibration, log, perGroup, aims, click } = state;
   if (!setup || !calibration) return <Redirect href="/" />;
 
+  const source = photo ? 'Frozen camera frame' : camera.scene ? 'Simulated' : 'No picture';
+
   const back = <Button variant="primary" label="Back to live view" onPress={() => router.back()} />;
   const group = sightGroup(groupHits(log.hits, perGroup, setup.distanceM), perGroup);
   if (!group) {
     return (
-      <Screen title="Sight correction" subtitle="Simulated" footer={back}>
+      <Screen title="Sight correction" subtitle={source} footer={back}>
         <Text style={styles.muted}>Shoot a group first.</Text>
       </Screen>
     );
@@ -38,8 +42,7 @@ export default function SightScreen() {
   const maxSize = Math.min(window.width - 60, 420, window.height * 0.4);
   const { width, height, scale } = targetViewSize(calibration, maxSize);
   // The aim this group was shot at, set before its first shot.
-  const centre = { x: calibration.widthCm * 5, y: calibration.heightCm * 5 };
-  const aim = aimForShot(aims, (group.number - 1) * perGroup, centre);
+  const aim = aimForShot(aims, (group.number - 1) * perGroup, targetCentre(calibration));
   const result = sightCorrection(group.centre, aim, setup.distanceM, click);
   const text = describeCorrection(result, click);
   const pick = (key: string) => {
@@ -52,7 +55,7 @@ export default function SightScreen() {
   return (
     <Screen
       title="Sight correction"
-      subtitle={`Group ${group.number} · ${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'} · ${setup.distanceM} m · ${photo ? 'Frozen camera frame' : 'Simulated'}`}
+      subtitle={`Group ${group.number} · ${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'} · ${setup.distanceM} m · ${source}`}
       footer={back}
     >
       <View style={{ width, height, alignSelf: 'center' }} accessible accessibilityLabel={`Group centre is ${text.miss} of the aim point.`}>
@@ -64,8 +67,7 @@ export default function SightScreen() {
           photo={photo ?? null}
         >
           <Path d={`M${from.x} ${from.y}L${to.x} ${to.y}`} stroke={Colors.accent} strokeWidth={3} strokeDasharray="6 4" />
-          <Circle cx={from.x} cy={from.y} r={9} fill="none" stroke={Colors.accent} strokeWidth={2} />
-          <Path d={`M${from.x - 14} ${from.y}h28M${from.x} ${from.y - 14}v28`} stroke={Colors.accent} strokeWidth={2} />
+          <Crosshair at={aim} scale={scale} />
           <Circle cx={to.x} cy={to.y} r={7} fill={Colors.accent} stroke="#000" strokeWidth={2} />
         </TargetView>
       </View>

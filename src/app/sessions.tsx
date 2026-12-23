@@ -5,9 +5,11 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 
+import { BottomSheet } from '@/components/BottomSheet';
 import { Button } from '@/components/Button';
 import { Field } from '@/components/Field';
 import { Screen } from '@/components/Screen';
+import { StorageNotice } from '@/components/StorageNotice';
 import { TargetView } from '@/components/TargetView';
 import { Colors, Fonts } from '@/constants/theme';
 import { groupHits } from '@/domain/grouping';
@@ -23,6 +25,9 @@ export default function SessionsScreen() {
   const card = useRef<ComponentRef<typeof View>>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState<SessionRecord | null>(null);
+  // The last picture made for sharing. The app it went to may still be reading it, so it goes with the next one.
+  const shared = useRef<string | null>(null);
 
   const current = currentSession(state);
   const { calibration, setup, log, perGroup } = state;
@@ -30,14 +35,18 @@ export default function SessionsScreen() {
   const groups = setup ? groupHits(log.hits, perGroup, setup.distanceM) : [];
 
   /** Takes a picture of the card and returns its file. */
-  const snapshot = () => captureRef(card, { format: 'png', quality: 1 });
+  const snapshot = async () => {
+    deleteImage(shared.current);
+    shared.current = null;
+    return captureRef(card, { format: 'png', quality: 1 });
+  };
 
   const share = async () => {
     setBusy(true);
     setMessage(null);
     try {
-      const shared = await shareImage(await snapshot(), 'Target');
-      if (!shared) setMessage('Sharing is not available on this device.');
+      shared.current = await snapshot();
+      if (!(await shareImage(shared.current, 'Target'))) setMessage('Sharing is not available on this device.');
     } catch {
       setMessage('Could not make or share the picture.');
     } finally {
@@ -72,6 +81,7 @@ export default function SessionsScreen() {
   };
 
   const remove = (s: SessionRecord) => {
+    setDeleting(null);
     deleteImage(s.imageUri);
     dispatch({ type: 'sessionDeleted', id: s.id });
   };
@@ -88,6 +98,7 @@ export default function SessionsScreen() {
         </>
       }
     >
+      <StorageNotice />
       {message && <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>}
 
       {showCard ? (
@@ -126,9 +137,18 @@ export default function SessionsScreen() {
 
       {current && <Row session={current} running />}
       {state.history.map((s) => (
-        <Row key={s.id} session={s} onShare={() => shareOld(s)} onDelete={() => remove(s)} />
+        <Row key={s.id} session={s} onShare={() => shareOld(s)} onDelete={() => setDeleting(s)} />
       ))}
       {!current && state.history.length === 0 && <Text style={styles.small}>No saved sessions yet.</Text>}
+
+      <BottomSheet visible={deleting !== null} onClose={() => setDeleting(null)} title="Delete this session?">
+        <Text style={styles.label}>
+          {deleting && `${deleting.label} · ${shotCount(deleting)} shots`}
+        </Text>
+        <Text style={styles.small}>Its picture, shots and notes are deleted for good.</Text>
+        <Button variant="primary" label="Delete" onPress={() => deleting && remove(deleting)} />
+        <Button label="Keep it" onPress={() => setDeleting(null)} />
+      </BottomSheet>
     </Screen>
   );
 }
