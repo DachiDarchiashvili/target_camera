@@ -34,18 +34,18 @@ const ZOOM_PIXELS = 1600;
 /** Wait between pictures on the live view. */
 const REFRESH_MS = 600;
 
-/** Back leaves the app but keeps the session: Android would otherwise close an app opened from a link. */
-const leaveOnBack = () => {
-  const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-    cameraNative?.moveToBackground().catch(() => {});
-    return cameraNative !== null;
-  });
-  return () => subscription.remove();
-};
-
 export default function LiveScreen() {
   useKeepAwake();
-  useFocusEffect(useCallback(leaveOnBack, []));
+  // Back leaves the app but keeps the session: Android would otherwise close an app opened from a link.
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        cameraNative?.moveToBackground().catch(() => {});
+        return cameraNative !== null;
+      });
+      return () => subscription.remove();
+    }, []),
+  );
   const { state, dispatch, camera } = useAppStore();
   const { link, detection, relearn } = useWatchSession();
   const window = useWindowDimensions();

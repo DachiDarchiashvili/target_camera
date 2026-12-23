@@ -167,6 +167,8 @@ Also in the first version:
 - Android 10 or newer.
 - Readable in bright sunlight, with large touch targets.
 - The screen stays on during a session.
+- Detection goes on when another screen or app is shown or the screen is off, until the user stops
+  it, so that Biallistics reads current data.
 - Works without internet.
 - A lost stream reconnects automatically without losing hits.
 - Proposed target: a new hit appears within 2 seconds, not counting camera

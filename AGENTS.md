@@ -12,11 +12,10 @@ All UI, navigation, and native APIs must work on Android.
 
 ## Stack
 
-- Expo SDK **58** (expo 58.1.3, pinned) · expo-router **58.1.0** (file-based routing under `src/app/`)
+- Expo SDK **58** (expo ~58.1.4) · expo-router **~58.1.1** (file-based routing under `src/app/`)
 - React Native **0.88.2** · React **19.3**
 - TypeScript throughout — all new files use `.tsx` / `.ts`
 - `react-native-reanimated` 4.x and `react-native-gesture-handler` 3.x are available for animations and gestures
-- `@expo/ui` 58.x is available for Expo's native UI primitives
 
 ## Expo API note
 
