@@ -1,12 +1,13 @@
 import type { Transport } from '@/onvif/client';
 import { authorityOf } from '@/onvif/url';
+import { later } from '@/timers';
 
 const TIMEOUT_MS = 6000;
 
 /** Posts a SOAP request over the local network. Rejects when the camera cannot be reached. */
 export const httpTransport: Transport = async (url, body) => {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const cancel = later(() => controller.abort(), TIMEOUT_MS);
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -21,6 +22,6 @@ export const httpTransport: Transport = async (url, body) => {
     }
     return { status: response.status, text: await response.text() };
   } finally {
-    clearTimeout(timer);
+    cancel();
   }
 };

@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import type { SavedCamera } from '@/camera/connector';
 import { parseSettings, serializeSettings, type SavedSettings } from '@/domain/saved';
 import { parseRun, serializeRun, type SavedRun } from '@/domain/savedSessions';
+import { later } from '@/timers';
 
 const SETTINGS_KEY = 'settings.v1';
 const RUN_KEY = 'run.v1';
@@ -39,7 +40,7 @@ async function read(key: string): Promise<{ text: string | null; failed: boolean
     try {
       return { text: await AsyncStorage.getItem(key), failed: false };
     } catch {
-      if (!last) await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+      if (!last) await new Promise<void>((resolve) => later(resolve, RETRY_MS));
     }
   }
   return { text: null, failed: true };

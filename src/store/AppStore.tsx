@@ -14,6 +14,7 @@ import type { CameraSource } from '@/camera/types';
 import { handoffSnapshot } from '@/domain/handoff';
 import { cameraNative } from '@/native/cameraNative';
 import { load, saveCamera, saveRun, saveSettings, type Loaded } from '@/persistence/storage';
+import { later } from '@/timers';
 
 import { emptyLog } from '@/domain/hits';
 import { initialState, reducer, type Action, type AppState } from './reducer';
@@ -72,7 +73,7 @@ function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode })
   useEffect(() => {
     const native = cameraNative;
     if (!native) return;
-    const timer = setTimeout(() => {
+    const cancel = later(() => {
       const snapshot = handoffSnapshot({
         setup,
         calibration,
@@ -83,7 +84,7 @@ function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode })
       });
       native.publishState(JSON.stringify(snapshot)).catch(() => {});
     }, PUBLISH_MS);
-    return () => clearTimeout(timer);
+    return cancel;
   }, [setup, calibration, log.hits, perGroup, aims]);
 
   const { unreadable } = loaded;
@@ -93,19 +94,19 @@ function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode })
   const { click, lastGroupOnly } = state;
   useEffect(() => {
     if (unreadable.settings) return;
-    const timer = setTimeout(() => {
+    const cancel = later(() => {
       saveSettings({ setup, calibration, perGroup, click, lastGroupOnly }).catch(() => {});
     }, SAVE_MS);
-    return () => clearTimeout(timer);
+    return cancel;
   }, [unreadable, setup, calibration, perGroup, click, lastGroupOnly]);
 
   const { strings, notes, history } = state;
   useEffect(() => {
     if (unreadable.run) return;
-    const timer = setTimeout(() => {
+    const cancel = later(() => {
       saveRun({ hits: log.hits, nextId: log.nextId, strings, aims, notes, history }).catch(() => {});
     }, SAVE_MS);
-    return () => clearTimeout(timer);
+    return cancel;
   }, [unreadable, log.hits, log.nextId, strings, aims, notes, history]);
 
   return <StoreContext value={{ state, dispatch, camera, storageFailed }}>{children}</StoreContext>;

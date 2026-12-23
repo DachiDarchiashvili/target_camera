@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
+import android.os.Handler
+import android.os.Looper
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -117,17 +119,26 @@ class CameraNativeModule : Module() {
       appContext.reactContext?.let { WatchService.stop(it.applicationContext) }
     }.runOnQueue(Queues.MAIN)
 
+    // A timer that does not depend on the screen. React Native runs JavaScript timers on the screen's
+    // refresh signal, which Samsung stops for apps in the background, even with a foreground service.
+    AsyncFunction("wait") { ms: Double, promise: Promise ->
+      timers.postDelayed({ promise.resolve(null) }, ms.toLong())
+    }
+
     // Leaves the app without closing its screen, however the app was opened.
     AsyncFunction("moveToBackground") {
       appContext.currentActivity?.moveTaskToBack(true)
     }.runOnQueue(Queues.MAIN)
 
     OnDestroy {
+      timers.removeCallbacksAndMessages(null)
       WatchService.onStopped = null
       appContext.reactContext?.let { WatchService.stop(it.applicationContext) }
       stopStream()
     }
   }
+
+  private val timers = Handler(Looper.getMainLooper())
 
   @Volatile private var stream: VideoStream? = null
 

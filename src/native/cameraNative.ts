@@ -1,5 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 
+import { waitWith } from '@/timers';
+
 type Subscription = { remove(): void };
 
 type CameraNative = {
@@ -34,6 +36,8 @@ type CameraNative = {
    */
   showWatching(title: string, text: string): Promise<void>;
   endWatching(): Promise<void>;
+  /** Resolves after `ms`, also in the background, where JavaScript timers can stop. */
+  wait(ms: number): Promise<void>;
   /** Leaves the app without closing its screen, however the app was opened. */
   moveToBackground(): Promise<void>;
   /** `onStreamLost` fires once when a playing stream stops sending pictures or fails. */
@@ -44,3 +48,5 @@ type CameraNative = {
 
 /** Null where the native module is not built in, such as Expo Go. */
 export const cameraNative = requireOptionalNativeModule<CameraNative>('CameraNative');
+
+if (cameraNative) waitWith((ms) => cameraNative.wait(ms));

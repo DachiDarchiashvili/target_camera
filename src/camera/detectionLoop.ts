@@ -2,6 +2,7 @@ import { warpFor, type Calibration, type Warp } from '@/domain/calibration';
 import { createDetector, defaultConfig, gridFor, isMoved, step, type DetectorStatus } from '@/domain/detector';
 import type { Point } from '@/domain/geometry';
 import type { Grey } from '@/domain/grey';
+import { later } from '@/timers';
 
 export type Detection = {
   status: DetectorStatus | 'off';
@@ -48,7 +49,7 @@ export function startDetection({
   let detector = createDetector(defaultConfig(Math.max(3, caliberMm / mmPerPx.x)));
   let shown = DETECTION_OFF;
   let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancel = () => {};
 
   const show = (next: Detection) => {
     if (next.status === shown.status && next.error === shown.error && next.moved === shown.moved) return;
@@ -87,12 +88,12 @@ export function startDetection({
   const run = async () => {
     const began = Date.now();
     const ok = await look();
-    if (!stopped) timer = setTimeout(run, ok ? Math.max(0, frameMs - (Date.now() - began)) : errorMs);
+    if (!stopped) cancel = later(run, ok ? Math.max(0, frameMs - (Date.now() - began)) : errorMs);
   };
   void run();
 
   return () => {
     stopped = true;
-    clearTimeout(timer);
+    cancel();
   };
 }
