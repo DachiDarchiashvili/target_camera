@@ -11,50 +11,65 @@ function overlap(g: Grey, dx: number, dy: number) {
   };
 }
 
+/** Every how many pixels, across and down, the shift search looks. */
+const SAMPLE = 4;
+
+/** Mean absolute difference of the overlap at one shift, looking at every `every`-th pixel each way. */
+function shiftCost(ref: Grey, frame: Grey, dx: number, dy: number, every: number): number {
+  const { x0, x1, y0, y1 } = overlap(ref, dx, dy);
+  const a = ref.data;
+  const b = frame.data;
+  let sum = 0;
+  let n = 0;
+  // Each sampled row starts one pixel further along, so upright stripes cannot hide between samples.
+  for (let y = y0, row = 0; y < y1; y += every, row++) {
+    const start = x0 + (row % every);
+    const end = y * ref.width + x1;
+    const toFrame = (y + dy) * frame.width + dx - y * ref.width;
+    for (let r = y * ref.width + start; r < end; r += every) {
+      const d = a[r] - b[r + toFrame];
+      sum += d < 0 ? -d : d;
+      n++;
+    }
+  }
+  return n ? sum / n : Infinity;
+}
+
 /**
  * The whole-pixel shift within ±max such that `ref(x, y)` best matches `frame(x + dx, y + dy)`,
  * judged by the mean absolute difference over the part that overlaps.
- * On a plain picture every shift looks alike, so trust a shift only when `gain` is clearly above 0.
+ *
+ * Runs on every frame in JavaScript, so the search looks at a sample of the pixels; the gain of the
+ * winner is then measured on all of them. On a plain picture every shift looks alike, so trust a
+ * shift only when `gain` is clearly above 0.
  */
 export function estimateShift(
   ref: Grey,
   frame: Grey,
   max: number,
 ): { dx: number; dy: number; atEdge: boolean; gain: number } {
-  let best = { dx: 0, dy: 0, cost: Infinity };
-  let zeroCost = Infinity;
+  let best = { dx: 0, dy: 0, cost: shiftCost(ref, frame, 0, 0, SAMPLE) };
   for (let dy = -max; dy <= max; dy++) {
     for (let dx = -max; dx <= max; dx++) {
-      const { x0, x1, y0, y1 } = overlap(ref, dx, dy);
-      let sum = 0;
-      for (let y = y0; y < y1; y++) {
-        let r = y * ref.width + x0;
-        let f = (y + dy) * frame.width + x0 + dx;
-        for (let x = x0; x < x1; x++, r++, f++) sum += Math.abs(ref.data[r] - frame.data[f]);
-      }
-      const cost = sum / Math.max(1, (x1 - x0) * (y1 - y0));
-      if (dx === 0 && dy === 0) zeroCost = cost;
+      const cost = shiftCost(ref, frame, dx, dy, SAMPLE);
       // On a tie, prefer the smaller shift.
-      if (
-        cost < best.cost - 1e-9 ||
-        (Math.abs(cost - best.cost) <= 1e-9 &&
-          Math.abs(dx) + Math.abs(dy) < Math.abs(best.dx) + Math.abs(best.dy))
-      ) {
-        best = { dx, dy, cost };
-      }
+      const closer = Math.abs(dx) + Math.abs(dy) < Math.abs(best.dx) + Math.abs(best.dy);
+      if (cost < best.cost - 1e-9 || (closer && cost <= best.cost + 1e-9)) best = { dx, dy, cost };
     }
   }
+  const { dx, dy } = best;
+  const gain = dx || dy ? shiftCost(ref, frame, 0, 0, 1) - shiftCost(ref, frame, dx, dy, 1) : 0;
   return {
-    dx: best.dx,
-    dy: best.dy,
-    atEdge: Math.abs(best.dx) === max || Math.abs(best.dy) === max,
+    dx,
+    dy,
+    atEdge: max > 0 && (Math.abs(dx) === max || Math.abs(dy) === max),
     // How much better the best shift is than no shift, in grey levels; near 0 on a plain picture.
-    gain: zeroCost - best.cost,
+    gain,
   };
 }
 
 /** Median of `ref − frame` over the overlap, so a few dark spots do not move it. */
-export function meanOffset(ref: Grey, frame: Grey, dx: number, dy: number): number {
+export function medianOffset(ref: Grey, frame: Grey, dx: number, dy: number): number {
   const { x0, x1, y0, y1 } = overlap(ref, dx, dy);
   const counts = new Uint32Array(511);
   let n = 0;
