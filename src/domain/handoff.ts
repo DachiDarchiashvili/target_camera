@@ -1,5 +1,5 @@
 import { bulletMm, caliberName, type CaliberId } from './calibers';
-import type { Calibration } from './calibration';
+import { targetCentre, type Calibration } from './calibration';
 import type { Point } from './geometry';
 import { groupHits, MM_PER_MOA_PER_M } from './grouping';
 import type { Hit } from './hits';
@@ -65,7 +65,7 @@ export function handoffSnapshot({
 
   const widthMm = calibration.widthCm * 10;
   const heightMm = calibration.heightCm * 10;
-  const centre = { x: widthMm / 2, y: heightMm / 2 };
+  const centre = targetCentre(calibration);
   const group = groupHits(hits, perGroup, setup.distanceM).at(-1);
   const aim = aimForShot(aims, group ? (group.number - 1) * perGroup : hits.length, centre);
 

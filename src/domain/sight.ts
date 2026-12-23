@@ -57,11 +57,14 @@ export function aimForShot(plan: AimEntry[], shot: number, fallback: Point): Poi
   return plan.findLast((e) => e.fromShot <= shot)?.point ?? fallback;
 }
 
+/** Aims at `point` from shot `fromShot` on, until changed again: anything planned for later is dropped. */
 export function setAim(plan: AimEntry[], fromShot: number, point: Point): AimEntry[] {
-  return [...plan.filter((e) => e.fromShot !== fromShot), { fromShot, point }].sort(
-    (a, b) => a.fromShot - b.fromShot,
-  );
+  return [...plan.filter((e) => e.fromShot < fromShot), { fromShot, point }];
 }
+
+/** The plan once numbering starts again at 0: the last aim carries on. */
+export const carryAim = (plan: AimEntry[]): AimEntry[] =>
+  plan.slice(-1).map(({ point }) => ({ fromShot: 0, point }));
 
 /** Each group with the aim it was shot at and its correction; null until the group has 2 shots. */
 export function groupCorrections(

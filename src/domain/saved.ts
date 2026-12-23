@@ -37,7 +37,16 @@ function parseCalibration(value: unknown): Calibration | null {
   if (!c || !SHAPES.includes(c.shape as Shape)) return null;
   if (!Array.isArray(c.handles) || c.handles.length !== 4 || !c.handles.every(isPoint)) return null;
   if (!positive(c.widthCm) || !positive(c.heightCm)) return null;
-  return { shape: c.shape!, handles: c.handles as Calibration['handles'], widthCm: c.widthCm, heightCm: c.heightCm };
+  const calibration: Calibration = {
+    shape: c.shape!,
+    handles: c.handles as Calibration['handles'],
+    widthCm: c.widthCm,
+    heightCm: c.heightCm,
+  };
+  const { frame } = c;
+  return frame && positive(frame.width) && positive(frame.height)
+    ? { ...calibration, frame: { width: frame.width, height: frame.height } }
+    : calibration;
 }
 
 function parseClick(value: unknown): ClickValue | null {
