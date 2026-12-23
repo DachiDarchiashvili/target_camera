@@ -12,6 +12,7 @@ import {
   request,
   type Profile,
 } from './messages';
+import { hostOf } from './url';
 
 export type Transport = (url: string, body: string) => Promise<{ status: number; text: string }>;
 export type Env = {
@@ -32,8 +33,6 @@ export class OnvifError extends Error {
     super(message);
   }
 }
-
-const hostOf = (url: string) => /^\w+:\/\/(?:[^@/]*@)?([^/:]+)/.exec(url)?.[1] ?? '';
 
 /**
  * The same address on `host`, or null when the address looks built to confuse a parser:

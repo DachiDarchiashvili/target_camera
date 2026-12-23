@@ -1,11 +1,15 @@
 /** What the video link is doing, for the screen. */
-export type Link = { state: 'live' } | { state: 'reconnecting'; attempt: number; detail: string };
+export type Link =
+  | { state: 'live' }
+  | { state: 'reconnecting'; attempt: number; detail: string }
+  /** Stopped by the user, until they resume it. */
+  | { state: 'stopped' };
 
 type Deps = {
   /** Starts the video again. Rejects with a reason if it does not come back. */
   attempt: () => Promise<void>;
   onChange: (link: Link) => void;
-  /** Seconds to wait before each try; the last one repeats. */
+  /** Milliseconds to wait before each try; the last one repeats. */
   delaysMs?: number[];
 };
 
