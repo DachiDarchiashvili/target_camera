@@ -1,72 +1,114 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { captureRef } from 'react-native-view-shot';
 
-import { BottomSheet } from '@/components/BottomSheet';
 import { Button } from '@/components/Button';
 import { Crosshair } from '@/components/Crosshair';
 import { GroupList } from '@/components/live/GroupList';
+import { HitBar, type TapMode } from '@/components/live/HitBar';
+import { HitPulse, useHitPulse } from '@/components/live/HitPulse';
 import { LiveBanner } from '@/components/live/LiveBanner';
-import { LiveControls, type TapMode } from '@/components/live/LiveControls';
 import { LiveHeader } from '@/components/live/LiveHeader';
+import { LiveMenu, MENU_BUTTON, MenuButton } from '@/components/live/LiveMenu';
+import { LivePopups } from '@/components/live/LivePopups';
+import { QuickButtons, useQuickButtons } from '@/components/live/QuickButtons';
 import { Screen } from '@/components/Screen';
 import { TargetView, targetViewSize } from '@/components/TargetView';
-import { TouchSurface } from '@/components/TouchSurface';
-import { ZoomView } from '@/components/ZoomView';
+import { Zoomable, type ZoomHandle } from '@/components/Zoomable';
 import { Colors, Fonts } from '@/constants/theme';
 import { caliberName } from '@/domain/calibers';
 import { targetCentre, warpFor } from '@/domain/calibration';
 import type { Point } from '@/domain/geometry';
 import { groupHits, highlighted } from '@/domain/grouping';
 import { pickHit } from '@/domain/hits';
-import { aimForShot, groupCorrections, nextAimShot } from '@/domain/sight';
+import { anyOpen, closeTop, NO_LAYERS } from '@/domain/liveLayers';
+import { LIVE_MARGIN, longestSide, targetWindow } from '@/domain/liveLayout';
+import { aimForShot, groupCorrections } from '@/domain/sight';
+import { DOUBLE_TAP_MS } from '@/domain/viewport';
 import { useCapture } from '@/hooks/useCapture';
 import { cameraNative } from '@/native/cameraNative';
+import { keepImage } from '@/persistence/sessionImage';
 import { useAppStore } from '@/store/AppStore';
+import { currentSession } from '@/store/reducer';
 import { useWatchSession } from '@/store/WatchProvider';
 
 const HIT_RADIUS = 22;
-const ZOOM = 2.5;
-const INSET = 110;
-/** Long side, in pixels, of the picture taken for the zoom popup. */
+/** Long side, in pixels, of the pictures taken while zoomed in. */
 const ZOOM_PIXELS = 1600;
 /** Wait between pictures on the live view. */
 const REFRESH_MS = 600;
+/** Time for the whole target to be drawn again before a picture of it is made. */
+const REDRAW_MS = 150;
+/** Space under the menu button and the hit bar. */
+const BOTTOM = 18;
+/** Space between the menu button and what is above or beside it. */
+const BUTTON_GAP = 10;
 
 export default function LiveScreen() {
   useKeepAwake();
-  // Back leaves the app but keeps the session: Android would otherwise close an app opened from a link.
-  useFocusEffect(
-    useCallback(() => {
-      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        cameraNative?.moveToBackground().catch(() => {});
-        return cameraNative !== null;
-      });
-      return () => subscription.remove();
-    }, []),
-  );
   const { state, dispatch, camera } = useAppStore();
-  const { link, detection, relearn } = useWatchSession();
-  const window = useWindowDimensions();
+  const { link, detection, hasAudio, relearn } = useWatchSession();
+  const screen = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const zoomable = useRef<ZoomHandle>(null);
+  const [zoom, setZoom] = useState(1);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [mode, setMode] = useState<TapMode>(null);
-  const [asking, setAsking] = useState(false);
-  const [zoom, setZoom] = useState<{ uri: string | null; sharp: boolean } | null>(null);
+  const [layers, setLayers] = useState(NO_LAYERS);
+  const [resetting, setResetting] = useState(false);
+  /** A tap that adds or moves a hit, held back until it cannot be the start of a double tap. */
+  const heldTap = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { setup, calibration, log, perGroup, aims, click, lastGroupOnly } = state;
-  // A real camera: the target cut out of the picture and straightened.
-  const photo = useCapture(camera, calibration ? warpFor(calibration) : undefined, REFRESH_MS);
-  if (!setup || !calibration) return <Redirect href="/" />;
-
-  const maxSize = Math.min(window.width - 32, 480, window.height * 0.45);
-  const view = targetViewSize(calibration, maxSize);
+  const { setup, calibration, log, perGroup, aims, click, lastGroupOnly, detectedId, hitEffect } = state;
   const hits = log.hits;
   // What gets a red marker on the video; groups and holes on the paper are unaffected.
   const shown = highlighted(hits, perGroup, lastGroupOnly);
   // A selected hit can disappear through undo or clear, or by no longer being highlighted.
   const hit = shown.hits.find((h) => h.id === selectedId) ?? null;
-  const selected = hit && { hit, index: hits.findIndex((h) => h.id === hit.id) };
+  const index = hits.findIndex((h) => h.id === hit?.id);
+  const awaited = mode === 'move' && !hit ? null : mode;
+
+  const pulse = useHitPulse(detectedId, hitEffect);
+  const quick = useQuickButtons(anyOpen(layers) || awaited !== null);
+  // A real camera: the target cut out of the picture and straightened, sharper for a close look.
+  const warp = calibration ? warpFor(calibration, zoom > 1 ? ZOOM_PIXELS : undefined) : undefined;
+  const photo = useCapture(camera, warp, REFRESH_MS);
+
+  // Back leaves the app but keeps the session: Android would otherwise close an app opened from a link.
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        const next = closeTop(layers);
+        if (next) {
+          setLayers(next);
+          return true;
+        }
+        cameraNative?.moveToBackground().catch(() => {});
+        return cameraNative !== null;
+      });
+      return () => subscription.remove();
+    }, [layers]),
+  );
+
+  const dropHeldTap = () => {
+    if (heldTap.current) clearTimeout(heldTap.current);
+    heldTap.current = null;
+  };
+  useEffect(() => dropHeldTap, []);
+
+  // A reset goes to the start screen by itself.
+  if (!setup || !calibration) return resetting ? null : <Redirect href="/" />;
+
+  const view = targetWindow(screen, insets);
+  const maxSize = longestSide({ width: calibration.widthCm, height: calibration.heightCm }, view);
+  const content = targetViewSize(calibration, maxSize);
+  const inView = (p: Point): Point => ({ x: p.x * content.scale, y: p.y * content.scale });
+  // Looked up among all hits, so that switching to the last group only does not make it arrive again.
+  const detected = hits.find((h) => h.id === detectedId);
+  const pulsing = shown.hits.find((h) => h.id === pulse.id);
 
   const centre = targetCentre(calibration);
   // Each group is measured against the aim that was set before it was shot.
@@ -76,170 +118,252 @@ export default function LiveScreen() {
   const aimNow = aimForShot(aims, hits.length, centre);
   const aimNext = aims.find((a) => a.fromShot > hits.length);
 
+  /** Drops the selection and any tap that is awaited or held back. */
   const deselect = () => {
+    dropHeldTap();
     setSelectedId(null);
     setMode(null);
   };
-  const recalibrate = () => {
+  /** Leaves nothing open or awaited, for going elsewhere. */
+  const settle = () => {
     deselect();
+    setLayers(NO_LAYERS);
+  };
+  const recalibrate = () => {
+    settle();
+    zoomable.current?.reset();
     router.push('/calibrate/position');
   };
   // Other screens keep the exact picture that was on screen here.
   const photoParams = photo.uri ? { photo: photo.uri } : {};
-
-  // Freezes the picture on screen at once, then swaps in a sharper one taken for looking closely.
-  const openZoom = () => {
-    deselect();
-    setZoom({ uri: photo.uri, sharp: !camera.capture });
-    camera
-      .capture?.(warpFor(calibration, ZOOM_PIXELS))
-      .then((frame) => setZoom((z) => z && { uri: frame.uri, sharp: true }))
-      .catch(() => setZoom((z) => z && { ...z, sharp: true }));
+  const openSight = () => {
+    settle();
+    router.push({ pathname: '/sight', params: photoParams });
+  };
+  const openSessions = () => {
+    settle();
+    router.push({ pathname: '/sessions', params: photoParams });
   };
 
   const tap = (p: Point) => {
-    const at = { x: p.x / view.scale, y: p.y / view.scale };
-    if (mode === null || (mode === 'move' && !hit)) {
-      setSelectedId(pickHit(shown.hits, at, HIT_RADIUS / view.scale, selectedId));
+    const at = { x: p.x / content.scale, y: p.y / content.scale };
+    if (awaited === null) {
+      quick.show();
+      setMode(null);
+      setSelectedId(pickHit(shown.hits, at, HIT_RADIUS / zoom / content.scale, selectedId));
       return;
     }
-    if (mode === 'aim') dispatch({ type: 'aimSet', point: at });
-    else if (mode === 'add') dispatch({ type: 'hitAdded', point: at });
-    else if (hit) dispatch({ type: 'hitMoved', id: hit.id, point: at });
-    setMode(null);
+    dropHeldTap();
+    heldTap.current = setTimeout(() => {
+      heldTap.current = null;
+      if (awaited === 'add') dispatch({ type: 'hitAdded', point: at });
+      else if (hit) dispatch({ type: 'hitMoved', id: hit.id, point: at });
+      setMode(null);
+      quick.show();
+    }, DOUBLE_TAP_MS);
+  };
+  const tapBeside = () => {
+    if (awaited !== null) return;
+    quick.show();
+    deselect();
+  };
+
+  const clear = () => {
+    dispatch({ type: 'cleared' });
+    settle();
+    zoomable.current?.reset();
+  };
+
+  /** A picture of the whole target for the session that a reset saves, or null if it cannot be made. */
+  const targetPicture = async (id: string): Promise<string | null> => {
+    try {
+      zoomable.current?.reset();
+      await new Promise((resolve) => setTimeout(resolve, REDRAW_MS));
+      const target = zoomable.current?.content;
+      return target ? keepImage(await captureRef(target, { format: 'png', quality: 1 }), id) : null;
+    } catch {
+      return null;
+    }
+  };
+  const reset = async () => {
+    setResetting(true);
+    deselect();
+    const now = new Date();
+    const id = `session-${now.getTime()}`;
+    const imageUri = currentSession(state) ? await targetPicture(id) : null;
+    dispatch({ type: 'setupReset', id, now: now.toISOString(), imageUri });
+    camera.forget();
+    if (router.canDismiss()) router.dismissAll();
+    router.replace('/');
   };
 
   const hint = () => {
-    if (mode === 'aim') return `Tap where you are aiming. Applies from group ${nextAimShot(hits.length, perGroup) / perGroup + 1}.`;
-    if (mode === 'add') return 'Tap the target where the hole is.';
-    if (mode === 'move') return 'Tap the new position.';
-    if (selected) return `Shot ${selected.index + 1} selected.`;
-    return hits.length ? 'Tap a hit to edit it. White ring: newest.' : 'Reference photo taken.';
+    if (awaited === 'add') return 'Tap the target where the hole is. You can still zoom and drag.';
+    if (awaited === 'move') return 'Tap the new position.';
+    if (hit) return `Shot ${index + 1} selected.`;
+    if (zoom > 1) return 'Drag to move. Double tap to see it all.';
+    return 'Tap for Add hit and Undo. Pinch or double tap to zoom.';
   };
 
-  const target = { calibration, scene: camera.scene, hits: shown.hits, firstNumber: shown.firstNumber };
+  const menuOpen = layers.menu !== null;
+  const bottom = insets.bottom + BOTTOM;
+  const aboveButton = bottom + MENU_BUTTON + BUTTON_GAP;
 
   return (
-    <Screen
-      header={
-        <LiveHeader
-          title={`${setup.distanceM} m · ${caliberName(setup.caliberId, setup.customMm)}`}
-          simulated={!camera.capture}
-          link={link}
-          detection={detection}
-          onSessions={() => router.push({ pathname: '/sessions', params: photoParams })}
-        />
-      }
-      footer={
-        <LiveControls
-          dispatch={dispatch}
-          perGroup={perGroup}
-          hits={hits}
-          selected={selected}
-          canUndo={log.past.length > 0}
-          setMode={setMode}
-          deselect={deselect}
-          onClear={() => setAsking(true)}
-          onRecalibrate={recalibrate}
-          onSight={() => router.push({ pathname: '/sight', params: photoParams })}
-        />
-      }
-    >
-      <TouchSurface width={view.width} height={view.height} label="Corrected target with numbered hits" onTap={tap}>
-        <TargetView {...target} maxSize={maxSize} selectedId={selectedId} photo={photo.uri}>
-          <Crosshair at={aimNow} scale={view.scale} />
-          {aimNext && <Crosshair at={aimNext.point} scale={view.scale} dashed />}
-        </TargetView>
-      </TouchSurface>
-      {hit && (
-        <View pointerEvents="none" style={[styles.inset, hit.x * view.scale < INSET + 40 && hit.y * view.scale < INSET + 40 ? styles.right : styles.left]}>
-          <View style={{ transform: [{ translateX: INSET / 2 - hit.x * view.scale * ZOOM }, { translateY: INSET / 2 - hit.y * view.scale * ZOOM }] }}>
-            <TargetView {...target} maxSize={maxSize * ZOOM} selectedId={selectedId} photo={photo.uri} />
-          </View>
+    <View style={styles.root}>
+      <View importantForAccessibility={menuOpen ? 'no-hide-descendants' : 'auto'} style={styles.root}>
+        <Screen
+          header={
+            <LiveHeader
+              title={`${setup.distanceM} m · ${caliberName(setup.caliberId, setup.customMm)}`}
+              simulated={!camera.capture}
+              link={link}
+              detection={detection}
+              onSessions={openSessions}
+            />
+          }
+          fixed={
+            <>
+              <View>
+                <Zoomable
+                  ref={zoomable}
+                  view={view}
+                  content={content}
+                  label="Target with numbered hits. Pinch or double tap to zoom, drag to move."
+                  onTap={tap}
+                  onTapBeside={tapBeside}
+                  onDoubleTap={dropHeldTap}
+                  onInteracting={quick.touch}
+                  onZoom={setZoom}
+                  watch={detected ? inView(detected) : null}
+                >
+                  {(z) => (
+                    <>
+                      <TargetView
+                        calibration={calibration}
+                        scene={camera.scene}
+                        hits={shown.hits}
+                        firstNumber={shown.firstNumber}
+                        maxSize={maxSize}
+                        selectedId={selectedId}
+                        photo={photo.uri}
+                        markScale={1 / z}
+                      >
+                        <Crosshair at={aimNow} scale={content.scale} markScale={1 / z} />
+                        {aimNext && <Crosshair at={aimNext.point} scale={content.scale} markScale={1 / z} dashed />}
+                      </TargetView>
+                      {pulsing && <HitPulse key={pulsing.id} at={inView(pulsing)} markScale={1 / z} onEnd={pulse.end} />}
+                    </>
+                  )}
+                </Zoomable>
+                {quick.visible && (
+                  <QuickButtons
+                    canUndo={log.past.length > 0}
+                    onAdd={() => {
+                      deselect();
+                      setMode('add');
+                    }}
+                    onUndo={() => {
+                      dispatch({ type: 'undone' });
+                      deselect();
+                      quick.show();
+                    }}
+                  />
+                )}
+              </View>
+              <View style={styles.hintRow}>
+                <Text accessibilityLiveRegion="polite" style={styles.hint}>{hint()}</Text>
+                {camera.fireTestShot && <Button label="Test shot" onPress={camera.fireTestShot} />}
+              </View>
+            </>
+          }
+        >
+          <LiveBanner
+            link={link}
+            moved={detection.moved}
+            problem={detection.error ?? photo.error}
+            onRetry={() => camera.retryNow?.()}
+            onResume={() => camera.resume?.()}
+            onRecalibrate={recalibrate}
+            onRelearn={relearn}
+          />
+          <GroupList rows={rows} perGroup={perGroup} click={click} />
+          {/* Lets the last card scroll clear of the menu button. */}
+          <View style={styles.clearance} />
+        </Screen>
+      </View>
+
+      {hit && !menuOpen && (
+        <View style={[styles.hitBar, { bottom }]}>
+          <HitBar
+            id={hit.id}
+            index={index}
+            count={hits.length}
+            dispatch={dispatch}
+            onMove={() => setMode('move')}
+            onDelete={() => {
+              dispatch({ type: 'hitDeleted', id: hit.id });
+              deselect();
+            }}
+          />
         </View>
       )}
-      <LiveBanner
-        link={link}
-        moved={detection.moved}
-        problem={detection.error ?? photo.error}
-        onRetry={() => camera.retryNow?.()}
-        onResume={() => camera.resume?.()}
-        onRecalibrate={recalibrate}
-        onRelearn={relearn}
-      />
-      <View style={styles.hintRow}>
-        <Text style={styles.hint}>{hint()}</Text>
-        {camera.fireTestShot && <Button label="Test shot" onPress={camera.fireTestShot} />}
-        <Button label="Zoom" accessibilityLabel="Zoom in on the target" onPress={openZoom} />
+      {layers.menu && (
+        <>
+          <Pressable accessibilityLabel="Close menu" onPress={() => setLayers(NO_LAYERS)} style={StyleSheet.absoluteFill} />
+          {/* Out of the way while a popup is open, and back when it closes. */}
+          {!layers.popup && (
+            <View style={[styles.menu, { bottom: aboveButton }]}>
+              <LiveMenu
+                menu={layers.menu}
+                setMenu={(menu) => setLayers({ menu, popup: null })}
+                openPopup={(popup) => setLayers({ ...layers, popup })}
+                dispatch={dispatch}
+                perGroup={perGroup}
+                lastGroupOnly={lastGroupOnly}
+                streamAudio={state.streamAudio}
+                hasAudio={hasAudio}
+                hitEffect={hitEffect}
+                onSight={openSight}
+                onRecalibrate={recalibrate}
+                maxHeight={screen.height - insets.top - aboveButton - BUTTON_GAP}
+              />
+            </View>
+          )}
+        </>
+      )}
+      <View style={[styles.menu, { bottom }]}>
+        <MenuButton
+          open={menuOpen}
+          onPress={() => {
+            deselect();
+            setLayers(menuOpen ? NO_LAYERS : { menu: 'main', popup: null });
+          }}
+        />
       </View>
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: lastGroupOnly }}
-        android_ripple={{ color: Colors.borderStrong }}
-        onPress={() => {
-          deselect();
-          dispatch({ type: 'lastGroupOnlySet', value: !lastGroupOnly });
-        }}
-        style={styles.check}
-      >
-        <View style={[styles.box, lastGroupOnly && styles.boxChecked]}>
-          {lastGroupOnly && <Text style={styles.tick}>✓</Text>}
-        </View>
-        <Text style={styles.checkText}>Highlight last group only</Text>
-      </Pressable>
-      <GroupList rows={rows} perGroup={perGroup} click={click} />
 
-      <ZoomView
-        {...target}
-        visible={zoom !== null}
-        onClose={() => setZoom(null)}
-        photo={zoom?.uri ?? null}
-        loading={zoom !== null && !zoom.sharp}
+      <LivePopups
+        popup={layers.popup}
+        onClose={() => {
+          if (!resetting) setLayers(closeTop(layers) ?? NO_LAYERS);
+        }}
+        dispatch={dispatch}
+        perGroup={perGroup}
+        hitEffect={hitEffect}
+        hits={hits.length}
+        onClear={clear}
+        onReset={reset}
+        resetting={resetting}
       />
-      <BottomSheet visible={asking} onClose={() => setAsking(false)} title="Clear and keep shooting?">
-        <Text style={styles.sheetMuted}>
-          Patched or replaced your paper? Step away from the target first. The app then takes a new
-          reference photo, so taped holes are not counted.
-        </Text>
-        <Text style={styles.sheetText}>
-          Your {hits.length} hits are saved in Sessions. Numbering restarts at 1. Calibration stays.
-        </Text>
-        <Button variant="primary" label="Target is ready: clear" onPress={() => { dispatch({ type: 'cleared' }); deselect(); setAsking(false); }} />
-        <Button label="Cancel" onPress={() => setAsking(false)} />
-      </BottomSheet>
-    </Screen>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  inset: {
-    position: 'absolute',
-    top: 8,
-    width: INSET,
-    height: INSET,
-    borderRadius: INSET / 2,
-    borderWidth: 2,
-    borderColor: Colors.accent,
-    overflow: 'hidden',
-    alignItems: 'flex-start',
-  },
-  left: { left: 28 },
-  right: { right: 28 },
+  root: { flex: 1 },
   hintRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   hint: { flex: 1, color: Colors.muted, fontFamily: Fonts.body, fontSize: 12 },
-  check: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
-  box: {
-    width: 26,
-    height: 26,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: Colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  boxChecked: { backgroundColor: Colors.accent, borderColor: Colors.accent },
-  tick: { color: '#000', fontFamily: Fonts.heading, fontSize: 16, lineHeight: 18 },
-  checkText: { color: Colors.text, fontFamily: Fonts.body, fontSize: 14 },
-  sheetMuted: { color: Colors.muted, fontFamily: Fonts.body, fontSize: 14 },
-  sheetText: { color: Colors.text, fontFamily: Fonts.body, fontSize: 14 },
+  clearance: { height: MENU_BUTTON + BOTTOM },
+  hitBar: { position: 'absolute', left: 8, right: LIVE_MARGIN + MENU_BUTTON + 8 },
+  menu: { position: 'absolute', right: LIVE_MARGIN },
 });

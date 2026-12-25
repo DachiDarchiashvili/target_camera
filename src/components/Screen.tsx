@@ -9,12 +9,14 @@ type Props = {
   subtitle?: string;
   header?: ReactNode;
   footer?: ReactNode;
+  /** Stays in place between the header and the part that scrolls. */
+  fixed?: ReactNode;
   children: ReactNode;
   /** False while something on the screen is being dragged. */
   scrollEnabled?: boolean;
 };
 
-export function Screen({ title, subtitle, header, footer, children, scrollEnabled }: Props) {
+export function Screen({ title, subtitle, header, footer, fixed, children, scrollEnabled }: Props) {
   return (
     <SafeAreaView style={styles.root}>
       {/* Edge to edge, Android does not resize for the keyboard by itself. */}
@@ -26,7 +28,12 @@ export function Screen({ title, subtitle, header, footer, children, scrollEnable
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
       ) : null}
-      <ScrollView scrollEnabled={scrollEnabled} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      {fixed ? <View style={styles.fixed}>{fixed}</View> : null}
+      <ScrollView
+        scrollEnabled={scrollEnabled}
+        contentContainerStyle={[styles.content, fixed ? styles.underFixed : null]}
+        keyboardShouldPersistTaps="handled"
+      >
         {children}
       </ScrollView>
       {footer ? <View style={styles.footer}>{footer}</View> : null}
@@ -42,5 +49,7 @@ const styles = StyleSheet.create({
   title: { color: Colors.text, fontFamily: Fonts.heading, fontSize: 22 },
   subtitle: { color: Colors.muted, fontFamily: Fonts.body, fontSize: 13 },
   content: { flexGrow: 1, paddingHorizontal: 20, paddingBottom: 12, gap: 12 },
+  fixed: { paddingHorizontal: 16, gap: 8 },
+  underFixed: { paddingHorizontal: 16, paddingTop: 8, gap: 8 },
   footer: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, gap: 10 },
 });

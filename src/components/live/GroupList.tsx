@@ -9,16 +9,20 @@ type Row = ReturnType<typeof groupCorrections>[number];
 /** Every group with its size and sight correction, newest first. */
 export function GroupList({ rows, perGroup, click }: { rows: Row[]; perGroup: number; click: ClickValue }) {
   if (rows.length === 0) return <Text style={styles.empty}>No hits yet. Shoot when the range is clear.</Text>;
-  return [...rows].reverse().map((row) => <GroupCard key={row.group.number} row={row} perGroup={perGroup} click={click} />);
+  return [...rows]
+    .reverse()
+    .map((row, i) => <GroupCard key={row.group.number} row={row} newest={i === 0} perGroup={perGroup} click={click} />);
 }
 
-function GroupCard({ row: { group, correction }, perGroup, click }: { row: Row; perGroup: number; click: ClickValue }) {
+type CardProps = { row: Row; newest: boolean; perGroup: number; click: ClickValue };
+
+function GroupCard({ row: { group, correction }, newest, perGroup, click }: CardProps) {
   const text = correction && describeCorrection(correction, click);
   return (
-    <View style={styles.group}>
+    <View style={[styles.group, newest && styles.newest]}>
       <View style={styles.top}>
         <View>
-          <Text style={styles.name}>Group {group.number}</Text>
+          <Text style={[styles.name, newest && styles.newestName]}>Group {group.number}</Text>
           <Text style={styles.small}>{group.hits.length} of {perGroup} shots</Text>
         </View>
         <View style={styles.size}>
@@ -54,12 +58,14 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 14,
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: Colors.border,
     backgroundColor: Colors.surface,
   },
+  newest: { borderColor: Colors.accent },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   name: { color: Colors.text, fontFamily: Fonts.semibold, fontSize: 14 },
+  newestName: { color: Colors.accent },
   size: { alignItems: 'flex-end' },
   moa: { color: Colors.accent, fontFamily: Fonts.heading, fontSize: 20 },
   small: { color: Colors.muted, fontFamily: Fonts.body, fontSize: 12 },

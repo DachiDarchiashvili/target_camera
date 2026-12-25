@@ -52,8 +52,14 @@ type Props = {
   /** The picture's size at zoom 1. It is centred, and should fit in `view`. */
   content: Size;
   label: string;
-  /** A single tap on the picture, in content coordinates. Taps beside the picture are not reported. */
+  /**
+   * A tap on the picture, in content coordinates. Called at once, so also for the first tap of a
+   * double tap; `onDoubleTap` follows within DOUBLE_TAP_MS if it turns out to be one.
+   */
   onTap?: (p: Point) => void;
+  /** The same for a tap in the empty area beside the picture. */
+  onTapBeside?: () => void;
+  onDoubleTap?: () => void;
   /** A finger touches the window, or the last one leaves it. */
   onTouch?: () => void;
   /** True from the first finger down until the last one is up. Turn page scrolling off meanwhile. */
@@ -68,7 +74,7 @@ type Props = {
 };
 
 /** A picture to pinch, drag and double tap. Zoom and position hold while its children change. */
-export function Zoomable({ view, content, label, onTap, onTouch, onInteracting, onZoom, watch = null, children, ref }: Props) {
+export function Zoomable({ view, content, label, onTap, onTapBeside, onDoubleTap, onTouch, onInteracting, onZoom, watch = null, children, ref }: Props) {
   const [moved, setMoved] = useState<Pose>(HOME);
   const [pinching, setPinching] = useState(false);
   const [restZoom, setRestZoom] = useState(1);
@@ -136,11 +142,13 @@ export function Zoomable({ view, content, label, onTap, onTouch, onInteracting, 
       if (isDoubleTap(lastTap.current, latest)) {
         lastTap.current = null;
         move((p) => toggleZoom(p, at, content, view));
+        onDoubleTap?.();
         return;
       }
       lastTap.current = latest;
       const p = contentPoint(pose, at, content, view);
       if (isOnPicture(p, content)) onTap?.(p);
+      else onTapBeside?.();
     },
   });
   const gesture = useSimultaneousGestures(pan, pinch, tap);
