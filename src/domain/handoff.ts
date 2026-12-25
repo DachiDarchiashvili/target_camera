@@ -1,5 +1,3 @@
-import { english } from '@/i18n';
-
 import { bulletMm, caliberName, type CaliberId } from './calibers';
 import { targetCentre, type Calibration } from './calibration';
 import type { Point } from './geometry';
@@ -95,7 +93,8 @@ export function handoffSnapshot({
     available: true,
     distanceM: setup.distanceM,
     caliber: {
-      name: caliberName(setup.caliberId, setup.customMm, english),
+      // Biallistics reads this, so it keeps its own wording for a custom diameter.
+      name: setup.caliberId === 'custom' ? `${setup.customMm} mm bullet` : caliberName(setup.caliberId, setup.customMm),
       bulletMm: bulletMm(setup.caliberId, setup.customMm),
     },
     target: { widthMm, heightMm },

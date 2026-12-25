@@ -72,7 +72,7 @@ describe('stored and handed-over data', () => {
     state = reducer(state, { type: 'sessionFinished', id: `session-${when.getTime()}`, now: when.toISOString(), imageUri: null });
     expect(state.history[0]).toMatchObject({ label: '17 Dec · 200 m', caliber: '7 mm' });
   });
-  it('is handed to Biallistics in English', () => {
+  it('is handed to Biallistics in its own English wording', () => {
     setLanguage('ka');
     const snapshot = handoffSnapshot({
       setup,
@@ -82,6 +82,6 @@ describe('stored and handed-over data', () => {
       aims: [],
       now: when,
     });
-    expect(snapshot.available && snapshot.caliber.name).toBe('7 mm');
+    expect(snapshot.available && snapshot.caliber.name).toBe('7 mm bullet');
   });
 });
