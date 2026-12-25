@@ -12,15 +12,20 @@ import { Icon, type IconName } from './Icon';
 /** Side of the menu button, in dp. */
 export const MENU_BUTTON = 64;
 
-const EFFECT_TEXT: Record<HitEffect, string> = { off: 'Off', visual: 'Visual', audio: 'Visual + audio' };
+const EFFECT_KEY = {
+  off: 'common.off',
+  visual: 'menu.visual',
+  audio: 'menu.effectVisualAudio',
+} as const satisfies Record<HitEffect, string>;
 
 export function MenuButton({ open, onPress }: { open: boolean; onPress: () => void }) {
+  const { t } = useTranslation();
   return (
     <View style={styles.buttonShadow}>
       <View style={styles.buttonClip}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={open ? 'Close menu' : 'Menu'}
+          accessibilityLabel={t(open ? 'menu.close' : 'menu.open')}
           accessibilityState={{ expanded: open }}
           android_ripple={{ color: Colors.accentDim }}
           onPress={onPress}
@@ -57,38 +62,38 @@ export function LiveMenu(props: Props) {
   if (menu === 'main') {
     return (
       <Panel maxHeight={props.maxHeight}>
-        <Row icon="bin" label="Clear" onPress={() => openPopup('clear')} />
-        <Row icon="sight" label="Sight adjustment" onPress={props.onSight} />
-        <Row icon="options" label="Options" onPress={() => setMenu('options')} />
+        <Row icon="bin" label={t('menu.clear')} onPress={() => openPopup('clear')} />
+        <Row icon="sight" label={t('sight.title')} onPress={props.onSight} />
+        <Row icon="options" label={t('menu.options')} onPress={() => setMenu('options')} />
       </Panel>
     );
   }
   return (
     <Panel maxHeight={props.maxHeight}>
-      <Row icon="back" label="Options" accessibilityLabel="Back to the menu" color={Colors.accent} onPress={() => setMenu('main')} />
+      <Row icon="back" label={t('menu.options')} accessibilityLabel={t('menu.back')} color={Colors.accent} onPress={() => setMenu('main')} />
       <View style={styles.line} />
-      <Row icon="group" label="Group size" value={String(perGroup)} onPress={() => openPopup('group')} />
+      <Row icon="group" label={t('menu.groupSize')} value={String(perGroup)} onPress={() => openPopup('group')} />
       <Row
         icon="tick"
-        label="Last group only"
-        value={lastGroupOnly ? 'On' : 'Off'}
+        label={t('menu.lastGroupOnly')}
+        value={t(lastGroupOnly ? 'common.on' : 'common.off')}
         checked={lastGroupOnly}
         onPress={() => dispatch({ type: 'lastGroupOnlySet', value: !lastGroupOnly })}
       />
       <Row
         icon="audio"
-        label="Stream audio"
-        value={hasAudio === false ? undefined : streamAudio ? 'On' : 'Off'}
-        note={hasAudio === false ? 'Camera has no sound' : undefined}
+        label={t('menu.streamAudio')}
+        value={hasAudio === false ? undefined : t(streamAudio ? 'common.on' : 'common.off')}
+        note={hasAudio === false ? t('menu.noSound') : undefined}
         checked={streamAudio && hasAudio !== false}
         disabled={hasAudio === false}
         onPress={() => dispatch({ type: 'streamAudioSet', value: !streamAudio })}
       />
-      <Row icon="effects" label="Hit effects" value={EFFECT_TEXT[hitEffect]} onPress={() => openPopup('effects')} />
+      <Row icon="effects" label={t('menu.hitEffects')} value={t(EFFECT_KEY[hitEffect])} onPress={() => openPopup('effects')} />
       <Row icon="language" label={t('language.title')} value={languageName(props.language)} onPress={() => openPopup('language')} />
-      <Row icon="recalibrate" label="Recalibrate" onPress={props.onRecalibrate} />
+      <Row icon="recalibrate" label={t('common.recalibrate')} onPress={props.onRecalibrate} />
       <View style={[styles.line, styles.divider]} />
-      <Row icon="reset" label="Reset setup" color={Colors.fail} onPress={() => openPopup('reset')} />
+      <Row icon="reset" label={t('menu.reset')} color={Colors.fail} onPress={() => openPopup('reset')} />
     </Panel>
   );
 }
@@ -158,12 +163,12 @@ const styles = StyleSheet.create({
   },
   rows: { padding: 6 },
   rowClip: { borderRadius: 12, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54, paddingHorizontal: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54, paddingVertical: 6, paddingHorizontal: 16 },
   rowText: { flex: 1 },
   disabled: { opacity: 0.5 },
   label: { fontFamily: Fonts.semibold, fontSize: 15 },
   note: { color: Colors.muted, fontFamily: Fonts.body, fontSize: 12 },
-  value: { color: Colors.muted, fontFamily: Fonts.semibold, fontSize: 13 },
+  value: { flexShrink: 1, maxWidth: '45%', color: Colors.muted, fontFamily: Fonts.semibold, fontSize: 13, textAlign: 'right' },
   line: { height: 1, backgroundColor: Colors.border },
   divider: { marginVertical: 4, marginHorizontal: 10 },
 });

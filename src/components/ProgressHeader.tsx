@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   useAnimatedProps,
@@ -11,7 +12,7 @@ import Svg, { Circle, Path, Text as SvgText } from 'react-native-svg';
 
 import { Colors, Fonts } from '@/constants/theme';
 
-const STEPS = ['Connect', 'Setup', 'Calibrate', 'Shoot'];
+const STEPS = ['connect', 'setup', 'calibrate', 'shoot'] as const;
 const X = [36, 142, 248, 354];
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -36,18 +37,20 @@ function Pulse({ cx }: { cx: number }) {
 }
 
 export function ProgressHeader({ step }: { step: 0 | 1 | 2 | 3 }) {
+  const { t } = useTranslation();
+  const names = STEPS.map((key) => t(`progress.${key}`));
   return (
     <View
       accessible
-      accessibilityLabel={`Progress: step ${step + 1} of 4, ${STEPS[step]}`}
+      accessibilityLabel={t('progress.label', { step: step + 1, name: names[step] })}
       style={styles.root}
     >
       <Svg width="100%" height={72} viewBox="0 0 390 72">
         <Path d="M36 26H354" stroke={Colors.border} strokeWidth={3} />
         <Path d={`M36 26H${X[step]}`} stroke={Colors.accent} strokeWidth={3} />
         <Pulse cx={X[step]} />
-        {STEPS.map((name, i) => (
-          <Step key={name} name={name} x={X[i]} state={i < step ? 'done' : i === step ? 'current' : 'ahead'} />
+        {names.map((name, i) => (
+          <Step key={STEPS[i]} name={name} x={X[i]} state={i < step ? 'done' : i === step ? 'current' : 'ahead'} />
         ))}
       </Svg>
     </View>

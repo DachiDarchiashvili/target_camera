@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode, type Ref, type RefObject } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   GestureDetector,
@@ -78,6 +79,7 @@ type Props = {
 
 /** A picture to pinch, drag and double tap. Zoom and position hold while its children change. */
 export function Zoomable({ view, content, label, onTap, onTapBeside, onDoubleTap, onTouch, onInteracting, onZoom, watch = null, children, ref }: Props) {
+  const { t } = useTranslation();
   const [moved, setMoved] = useState<Pose>(HOME);
   const [pinching, setPinching] = useState(false);
   const [restZoom, setRestZoom] = useState(1);
@@ -177,7 +179,7 @@ export function Zoomable({ view, content, label, onTap, onTapBeside, onDoubleTap
         <View style={[styles.chip, styles.zoomChip]}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Zoomed ${pose.zoom.toFixed(1)} times. Show all`}
+            accessibilityLabel={t('zoom.zoomed', { zoom: pose.zoom.toFixed(1) })}
             android_ripple={{ color: Colors.borderStrong }}
             onPress={showAll}
             style={[styles.press, styles.zoomPress]}
@@ -192,7 +194,7 @@ export function Zoomable({ view, content, label, onTap, onTapBeside, onDoubleTap
                 strokeLinejoin="round"
               />
             </Svg>
-            <Text style={styles.zoomText}>{pose.zoom.toFixed(1)}× · Show all</Text>
+            <Text style={styles.zoomText}>{t('zoom.chip', { zoom: pose.zoom.toFixed(1) })}</Text>
           </Pressable>
         </View>
       )}
@@ -205,7 +207,7 @@ export function Zoomable({ view, content, label, onTap, onTapBeside, onDoubleTap
               onPress={showAll}
               style={[styles.press, styles.newPress]}
             >
-              <Text style={styles.newText}>New hit · Show all</Text>
+              <Text style={styles.newText}>{t('zoom.newHit')}</Text>
             </Pressable>
           </View>
         </View>

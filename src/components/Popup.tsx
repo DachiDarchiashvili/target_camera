@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,6 +9,7 @@ type Props = { visible: boolean; onClose: () => void; title: string; children: R
 
 /** A small popup in the middle of the screen. Android back closes it. */
 export function Popup({ visible, onClose, title, children }: Props) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   return (
     <Modal
@@ -19,7 +21,7 @@ export function Popup({ visible, onClose, title, children }: Props) {
       onRequestClose={onClose}
     >
       <View style={[styles.root, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }]}>
-        <Pressable accessibilityLabel="Close" onPress={onClose} style={styles.scrim} />
+        <Pressable accessibilityLabel={t('common.close')} onPress={onClose} style={styles.scrim} />
         <View style={styles.card}>
           <ScrollView contentContainerStyle={styles.content}>
             <Text accessibilityRole="header" style={styles.title}>{title}</Text>

@@ -1,15 +1,17 @@
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { Detection } from '@/camera/detectionLoop';
 import type { Link } from '@/camera/reconnect';
 import { Colors, Fonts } from '@/constants/theme';
 
-const DETECTION_TEXT: Record<Detection['status'], string> = {
-  off: 'starting detection',
-  learning: 'learning the clean target',
-  watching: 'watching for holes',
-  paused: 'paused, something moved',
-};
+const DETECTION_KEY = {
+  off: 'live.detectionOff',
+  learning: 'live.detectionLearning',
+  watching: 'live.detectionWatching',
+  paused: 'live.detectionPaused',
+} as const satisfies Record<Detection['status'], string>;
 
 type Props = {
   title: string;
@@ -19,22 +21,23 @@ type Props = {
   onSessions: () => void;
 };
 
-function statusText({ simulated, link, detection }: Omit<Props, 'title' | 'onSessions'>): string {
-  if (simulated) return 'Simulated';
-  if (link.state === 'reconnecting') return 'Video lost';
-  if (link.state === 'stopped') return 'Stopped';
-  return `Live video · ${DETECTION_TEXT[detection.status]}`;
+function statusText(t: TFunction, { simulated, link, detection }: Omit<Props, 'title' | 'onSessions'>): string {
+  if (simulated) return t('common.simulated');
+  if (link.state === 'reconnecting') return t('live.videoLost');
+  if (link.state === 'stopped') return t('live.stopped');
+  return t('live.videoStatus', { detection: t(DETECTION_KEY[detection.status]) });
 }
 
 export function LiveHeader({ title, onSessions, ...state }: Props) {
+  const { t } = useTranslation();
   return (
     <View style={styles.header}>
       <View style={styles.text}>
         <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-        <Text style={[styles.status, state.link.state !== 'live' && styles.lost]}>● {statusText(state)}</Text>
+        <Text style={[styles.status, state.link.state !== 'live' && styles.lost]}>● {statusText(t, state)}</Text>
       </View>
       <Pressable accessibilityRole="button" android_ripple={{ color: Colors.borderStrong }} onPress={onSessions} style={styles.link}>
-        <Text style={styles.linkText}>Sessions</Text>
+        <Text style={styles.linkText}>{t('live.sessions')}</Text>
       </Pressable>
     </View>
   );

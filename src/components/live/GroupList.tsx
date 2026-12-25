@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts } from '@/constants/theme';
@@ -8,7 +9,8 @@ type Row = ReturnType<typeof groupCorrections>[number];
 
 /** Every group with its size and sight correction, newest first. */
 export function GroupList({ rows, click }: { rows: Row[]; click: ClickValue }) {
-  if (rows.length === 0) return <Text style={styles.empty}>No hits yet. Shoot when the range is clear.</Text>;
+  const { t } = useTranslation();
+  if (rows.length === 0) return <Text style={styles.empty}>{t('live.noHits')}</Text>;
   return [...rows]
     .reverse()
     .map((row, i) => <GroupCard key={row.group.number} row={row} newest={i === 0 && !row.group.cut} click={click} />);
@@ -17,25 +19,30 @@ export function GroupList({ rows, click }: { rows: Row[]; click: ClickValue }) {
 type CardProps = { row: Row; newest: boolean; click: ClickValue };
 
 function GroupCard({ row: { group, correction }, newest, click }: CardProps) {
-  const text = correction && describeCorrection(correction, click);
+  const { t } = useTranslation();
+  const text = correction && describeCorrection(correction, click, t);
   return (
     <View style={[styles.group, newest && styles.newest]}>
       <View style={styles.top}>
-        <View>
-          <Text style={[styles.name, newest && styles.newestName]}>Group {group.number}</Text>
+        <View style={styles.counts}>
+          <Text style={[styles.name, newest && styles.newestName]}>{t('live.group', { number: group.number })}</Text>
           <Text style={styles.small}>
-            {group.cut ? `${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'}` : `${group.hits.length} of ${group.size} shots`}
+            {group.cut
+              ? t('live.shots', { count: group.hits.length })
+              : t('live.shotsOf', { fired: group.hits.length, count: group.size })}
           </Text>
         </View>
         <View style={styles.size}>
           <Text style={styles.moa}>{group.moa === null ? '—' : `${group.moa.toFixed(2)} MOA`}</Text>
-          <Text style={styles.small}>{group.sizeMm === null ? (group.cut ? '' : 'needs 2 shots') : `${Math.round(group.sizeMm)} mm`}</Text>
+          <Text style={styles.small}>{group.sizeMm === null
+              ? group.cut ? '' : t('live.needsShots', { count: 2 })
+              : `${Math.round(group.sizeMm)} ${t('units.mm')}`}</Text>
         </View>
       </View>
       {text && (
         <View style={styles.correction}>
           <Text style={styles.small}>
-            {group.hits.length < group.size && !group.cut ? 'So far: ' : ''}{text.miss}
+            {group.hits.length < group.size && !group.cut ? t('live.soFar', { miss: text.miss }) : text.miss}
           </Text>
           <Text style={styles.small}>{text.angle}</Text>
           <Text style={styles.adjust}>{text.adjust}</Text>
@@ -65,7 +72,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   newest: { borderColor: Colors.accent },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  counts: { flexShrink: 1 },
   name: { color: Colors.text, fontFamily: Fonts.semibold, fontSize: 14 },
   newestName: { color: Colors.accent },
   size: { alignItems: 'flex-end' },

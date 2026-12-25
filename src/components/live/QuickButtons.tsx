@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts } from '@/constants/theme';
@@ -58,10 +59,11 @@ type Props = {
 
 /** Add hit over Undo, at the middle of the right edge of the target. Place beside a Zoomable, not in it. */
 export function QuickButtons({ canUndo, pressable, onTouch, onAdd, onUndo }: Props) {
+  const { t } = useTranslation();
   return (
     <View pointerEvents={pressable ? 'box-none' : 'none'} onTouchStart={onTouch} style={styles.column}>
-      <Quick icon="add" label="Add hit" onPress={onAdd} />
-      <Quick icon="undo" label="Undo" disabled={!canUndo} onPress={onUndo} />
+      <Quick icon="add" label={t('live.addHit')} onPress={onAdd} />
+      <Quick icon="undo" label={t('live.undo')} disabled={!canUndo} onPress={onUndo} />
     </View>
   );
 }
@@ -82,7 +84,7 @@ function Quick({ icon, label, disabled = false, onPress }: QuickProps) {
       >
         <View style={[styles.face, disabled && styles.disabled]}>
           <Icon name={icon} size={20} color={Colors.text} />
-          <Text numberOfLines={1} style={styles.label}>{label}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={styles.label}>{label}</Text>
         </View>
       </Pressable>
     </View>
@@ -94,14 +96,14 @@ const styles = StyleSheet.create({
   clip: { borderRadius: 14, overflow: 'hidden' },
   button: {
     width: 52,
-    height: 52,
+    minHeight: 52,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(242,245,243,0.28)',
     backgroundColor: 'rgba(15,19,17,0.55)',
     justifyContent: 'center',
   },
-  face: { alignItems: 'center', gap: 1 },
+  face: { alignItems: 'center', gap: 1, paddingHorizontal: 2 },
   disabled: { opacity: 0.4 },
-  label: { color: Colors.text, fontFamily: Fonts.semibold, fontSize: 10 },
+  label: { alignSelf: 'stretch', color: Colors.text, fontFamily: Fonts.semibold, fontSize: 10, textAlign: 'center' },
 });

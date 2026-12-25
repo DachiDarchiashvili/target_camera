@@ -36,9 +36,12 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: Colors.borderStrong,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 6,
   },
   selected: { backgroundColor: Colors.accentDim },
-  label: { color: Colors.text, fontFamily: Fonts.semibold, fontSize: 14 },
+  label: { color: Colors.text, fontFamily: Fonts.semibold, fontSize: 14, textAlign: 'center' },
 });

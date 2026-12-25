@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { Link } from '@/camera/reconnect';
@@ -19,35 +20,36 @@ type Props = {
 
 /** What keeps holes from being found right now, and what to do about it. Empty when all is well. */
 export function LiveBanner({ link, moved, problem, onRetry, onResume, onRecalibrate, onRelearn }: Props) {
+  const { t } = useTranslation();
   if (link.state === 'stopped') {
     return (
-      <Banner title="Stopped" text="The video and detection are off. Your hits are kept.">
-        <Button variant="primary" label="Resume" onPress={onResume} />
+      <Banner title={t('live.stopped')} text={t('live.stoppedText')}>
+        <Button variant="primary" label={t('live.resume')} onPress={onResume} />
       </Banner>
     );
   }
   if (link.state === 'reconnecting') {
     return (
       <Banner
-        title={`Video lost. Reconnecting (try ${link.attempt})…`}
-        text={`${link.detail}. Your hits are kept and detection resumes by itself.`}
+        title={t('live.reconnecting', { attempt: link.attempt })}
+        text={t('live.reconnectingText', { detail: link.detail })}
       >
-        <Button label="Try now" onPress={onRetry} />
+        <Button label={t('live.tryNow')} onPress={onRetry} />
       </Banner>
     );
   }
   if (moved) {
     return (
       <Banner
-        title="The camera or target seems to have moved"
-        text="Detection is paused because the picture is steady but no longer matches. Hits are kept."
+        title={t('live.movedTitle')}
+        text={t('live.movedText')}
       >
-        <Button variant="primary" label="Recalibrate" onPress={onRecalibrate} />
-        <Button label="Nothing moved, carry on" onPress={onRelearn} />
+        <Button variant="primary" label={t('common.recalibrate')} onPress={onRecalibrate} />
+        <Button label={t('live.nothingMoved')} onPress={onRelearn} />
       </Banner>
     );
   }
-  return problem ? <Banner title="No picture right now" text={problem} /> : null;
+  return problem ? <Banner title={t('live.noPicture')} text={problem} /> : null;
 }
 
 function Banner({ title, text, children }: { title: string; text: string; children?: ReactNode }) {

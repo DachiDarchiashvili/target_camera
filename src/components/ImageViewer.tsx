@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,6 +20,7 @@ type Props = {
 
 /** A picture on the whole screen, to zoom into. Android back closes it. */
 export function ImageViewer({ uri, title, onClose }: Props) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={uri !== null} animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
@@ -28,7 +30,7 @@ export function ImageViewer({ uri, title, onClose }: Props) {
           <Text accessibilityRole="header" style={styles.title}>{title}</Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Close"
+            accessibilityLabel={t('common.close')}
             android_ripple={{ color: Colors.borderStrong, borderless: true }}
             onPress={onClose}
             style={styles.close}
@@ -46,6 +48,7 @@ export function ImageViewer({ uri, title, onClose }: Props) {
 }
 
 function Picture({ uri, title }: { uri: string; title: string }) {
+  const { t } = useTranslation();
   const [view, setView] = useState<Size | null>(null);
   const [picture, setPicture] = useState<Size | null>(null);
   const [failed, setFailed] = useState(false);
@@ -56,7 +59,7 @@ function Picture({ uri, title }: { uri: string; title: string }) {
     <>
       <View style={styles.area} onLayout={(e) => setView(e.nativeEvent.layout)}>
         {view && content && (
-          <Zoomable view={view} content={content} label={`Picture of ${title}. Pinch or double tap to zoom, drag to move.`}>
+          <Zoomable view={view} content={content} label={t('zoom.picture', { title })}>
             {() => (
               <Image
                 source={{ uri }}
@@ -71,7 +74,7 @@ function Picture({ uri, title }: { uri: string; title: string }) {
           </Zoomable>
         )}
       </View>
-      <Text style={styles.hint}>{failed ? 'Could not load the picture.' : 'Pinch or double tap to zoom.'}</Text>
+      <Text style={styles.hint}>{t(failed ? 'zoom.pictureFailed' : 'zoom.pictureHint')}</Text>
     </>
   );
 }

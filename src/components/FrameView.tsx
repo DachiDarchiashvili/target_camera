@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 
 import { ringPoints, type Scene } from '@/camera/scene';
@@ -38,11 +39,12 @@ export function FrameView({ scene, frame, width, height, viewBox, photo, childre
 
 /** Stands in for a real camera's picture until the first one arrives. Drawn inside an Svg. */
 export function NoPicture({ width, height }: Size) {
+  const { t } = useTranslation();
   return (
     <>
       <Rect width={width} height={height} fill={Colors.surface} />
       <SvgText x={width / 2} y={height / 2} textAnchor="middle" fontSize={width / 20} fontFamily={Fonts.medium} fill={Colors.muted}>
-        Waiting for the camera…
+        {t('zoom.waiting')}
       </SvgText>
     </>
   );

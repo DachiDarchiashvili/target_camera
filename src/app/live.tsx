@@ -1,6 +1,7 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { Redirect, router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
@@ -47,6 +48,7 @@ const BUTTON_GAP = 10;
 
 export default function LiveScreen() {
   useKeepAwake();
+  const { t } = useTranslation();
   const { state, dispatch, camera } = useAppStore();
   const { link, detection, hasAudio, relearn } = useWatchSession();
   const screen = useWindowDimensions();
@@ -191,11 +193,11 @@ export default function LiveScreen() {
   };
 
   const hint = () => {
-    if (awaited === 'add') return 'Tap the target where the hole is. You can still zoom and drag.';
-    if (awaited === 'move') return 'Tap the new position.';
-    if (hit) return `Shot ${index + 1} selected.`;
-    if (zoom > 1) return 'Drag to move. Double tap to see it all.';
-    return 'Tap for Add hit and Undo. Pinch or double tap to zoom.';
+    if (awaited === 'add') return t('live.hintAdd');
+    if (awaited === 'move') return t('live.hintMove');
+    if (hit) return t('live.hintSelected', { number: index + 1 });
+    if (zoom > 1) return t('live.hintZoomed');
+    return t('live.hint');
   };
 
   const menuOpen = layers.menu !== null;
@@ -208,7 +210,7 @@ export default function LiveScreen() {
         <Screen
           header={
             <LiveHeader
-              title={`${setup.distanceM} m · ${caliberName(setup.caliberId, setup.customMm)}`}
+              title={`${setup.distanceM} ${t('units.m')} · ${caliberName(setup.caliberId, setup.customMm)}`}
               simulated={!camera.capture}
               link={link}
               detection={detection}
@@ -222,7 +224,7 @@ export default function LiveScreen() {
                   ref={zoomable}
                   view={view}
                   content={content}
-                  label="Target with numbered hits. Pinch or double tap to zoom, drag to move."
+                  label={t('live.target')}
                   onTap={tap}
                   onTapBeside={tapBeside}
                   onDoubleTap={heldTap.drop}
@@ -266,7 +268,7 @@ export default function LiveScreen() {
               </View>
               <View style={styles.hintRow}>
                 <Text accessibilityLiveRegion="polite" style={styles.hint}>{hint()}</Text>
-                {camera.fireTestShot && <Button label="Test shot" onPress={camera.fireTestShot} />}
+                {camera.fireTestShot && <Button label={t('live.testShot')} onPress={camera.fireTestShot} />}
               </View>
             </>
           }

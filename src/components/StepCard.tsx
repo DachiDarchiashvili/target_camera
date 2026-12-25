@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -30,10 +31,11 @@ function StatusIcon({ status }: { status: StepStatus }) {
 }
 
 export function StepCard({ title, detail, status, onPress }: Props) {
+  const { t } = useTranslation();
   return (
     <View style={[styles.clip, (status === 'waiting' || status === 'failed') && styles.faded]}>
       <Pressable
-        accessibilityLabel={`${title}: ${status}. ${detail}`}
+        accessibilityLabel={`${title}: ${t(`status.${status}`)}. ${detail}`}
         android_ripple={onPress ? { color: Colors.borderStrong } : undefined}
         disabled={!onPress}
         onPress={onPress}

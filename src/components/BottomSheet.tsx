@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -8,6 +9,7 @@ type Props = { visible: boolean; onClose: () => void; title: string; children: R
 
 /** A popup from the bottom edge. Android back closes it. */
 export function BottomSheet({ visible, onClose, title, children }: Props) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   return (
     <Modal
@@ -19,7 +21,7 @@ export function BottomSheet({ visible, onClose, title, children }: Props) {
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView behavior="padding" style={styles.root}>
-        <Pressable accessibilityLabel="Close" onPress={onClose} style={styles.scrim} />
+        <Pressable accessibilityLabel={t('common.close')} onPress={onClose} style={styles.scrim} />
         <View style={styles.sheet}>
           <ScrollView
             keyboardShouldPersistTaps="handled"

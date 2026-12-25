@@ -1,4 +1,5 @@
 import type { Dispatch } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts } from '@/constants/theme';
@@ -21,13 +22,14 @@ type Props = {
 
 /** What can be done with the selected hit. */
 export function HitBar({ id, index, count, dispatch, onMove, onDelete }: Props) {
+  const { t } = useTranslation();
   const reorder = (step: -1 | 1) => dispatch({ type: 'hitReordered', id, step });
   return (
     <View style={styles.bar}>
-      <Item icon="earlier" label="Earlier" disabled={index === 0} onPress={() => reorder(-1)} />
-      <Item icon="move" label="Move" onPress={onMove} />
-      <Item icon="bin" label="Delete" onPress={onDelete} />
-      <Item icon="later" label="Later" disabled={index === count - 1} onPress={() => reorder(1)} />
+      <Item icon="earlier" label={t('live.earlier')} disabled={index === 0} onPress={() => reorder(-1)} />
+      <Item icon="move" label={t('live.move')} onPress={onMove} />
+      <Item icon="bin" label={t('live.delete')} onPress={onDelete} />
+      <Item icon="later" label={t('live.later')} disabled={index === count - 1} onPress={() => reorder(1)} />
     </View>
   );
 }
@@ -46,7 +48,7 @@ function Item({ icon, label, disabled = false, onPress }: ItemProps) {
         style={[styles.item, disabled && styles.disabled]}
       >
         <Icon name={icon} size={22} color={Colors.text} />
-        <Text numberOfLines={1} style={styles.label}>{label}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={styles.label}>{label}</Text>
       </Pressable>
     </View>
   );
@@ -62,7 +64,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   clip: { flex: 1, borderRadius: 14, overflow: 'hidden' },
-  item: { minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  item: { minHeight: 56, alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 2 },
   disabled: { opacity: 0.4 },
-  label: { color: Colors.text, fontFamily: Fonts.semibold, fontSize: 11 },
+  label: { alignSelf: 'stretch', color: Colors.text, fontFamily: Fonts.semibold, fontSize: 11, textAlign: 'center' },
 });

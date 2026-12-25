@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Popup } from '@/components/Popup';
@@ -9,6 +10,7 @@ type Props = { value: ClickValue; onChange: (value: ClickValue) => void };
 
 /** One row showing the scope's click value; pressing it opens a popup with the presets. */
 export function ScopeClick({ value, onChange }: Props) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return (
@@ -16,16 +18,16 @@ export function ScopeClick({ value, onChange }: Props) {
       <View style={styles.clip}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Scope click ${clickLabel(value)}. Change`}
+          accessibilityLabel={t('scope.change', { click: clickLabel(value) })}
           android_ripple={{ color: Colors.borderStrong }}
           onPress={() => setOpen(true)}
           style={styles.row}
         >
-          <Text style={styles.name}>Scope click</Text>
+          <Text style={styles.name}>{t('scope.click')}</Text>
           <Text style={styles.value}>{clickLabel(value)} ▾</Text>
         </Pressable>
       </View>
-      <Popup visible={open} onClose={close} title="Scope click">
+      <Popup visible={open} onClose={close} title={t('scope.click')}>
         <View accessibilityRole="radiogroup">
           {CLICK_PRESETS.map((c) => {
             const checked = c.unit === value.unit && c.value === value.value;
@@ -59,12 +61,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
+    paddingVertical: 6,
     paddingHorizontal: 14,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: Colors.borderStrong,
   },
-  name: { color: Colors.muted, fontFamily: Fonts.body, fontSize: 14 },
+  name: { flexShrink: 1, color: Colors.muted, fontFamily: Fonts.body, fontSize: 14 },
   value: { color: Colors.text, fontFamily: Fonts.semibold, fontSize: 14 },
   option: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 48, paddingHorizontal: 4 },
   radio: {

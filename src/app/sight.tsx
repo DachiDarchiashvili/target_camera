@@ -1,5 +1,6 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Circle, Path } from 'react-native-svg';
 
@@ -22,16 +23,13 @@ import { useHeldTap } from '@/hooks/useHeldTap';
 import { useAppStore } from '@/store/AppStore';
 
 type Tab = 'correction' | 'aim';
-const TABS: { value: Tab; label: string }[] = [
-  { value: 'correction', label: 'Correction' },
-  { value: 'aim', label: 'Set aim' },
-];
 /** The most the target window takes of the screen's height, so what is under it stays in sight. */
 const WINDOW_SHARE = 0.42;
 /** Widest target window, for tablets. */
 const WINDOW_MAX = 420;
 
 export default function SightScreen() {
+  const { t } = useTranslation();
   const { state, dispatch, camera } = useAppStore();
   const screen = useWindowDimensions();
   // The picture that was on the live screen when this one was opened. It is never refreshed here.
@@ -41,12 +39,17 @@ export default function SightScreen() {
   const { setup, calibration, log, perGroup, aims, click, sizeMarks } = state;
   if (!setup || !calibration) return <Redirect href="/" />;
 
-  const source = photo ? 'Frozen camera frame' : camera.scene ? 'Simulated' : 'No picture';
+  const source = t(photo ? 'sight.frozen' : camera.scene ? 'common.simulated' : 'sight.noPicture');
   const plan = aimPlan(aims, log.hits);
   const group = sightGroup(groupHits(log.hits, perGroup, setup.distanceM, splitFor(log.hits, aims, sizeMarks)));
+  const distance = `${setup.distanceM} ${t('units.m')}`;
   const subtitle = group
-    ? `Group ${group.number} · ${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'} · ${setup.distanceM} m · ${source}`
-    : `${setup.distanceM} m · ${source}`;
+    ? `${t('live.group', { number: group.number })} · ${t('live.shots', { count: group.hits.length })} · ${distance} · ${source}`
+    : `${distance} · ${source}`;
+  const tabs: { value: Tab; label: string }[] = [
+    { value: 'correction', label: t('sight.correction') },
+    { value: 'aim', label: t('sight.setAim') },
+  ];
 
   const width = Math.min(screen.width - 2 * LIVE_MARGIN, WINDOW_MAX);
   const view = { width, height: Math.min(width, screen.height * WINDOW_SHARE) };
@@ -58,7 +61,7 @@ export default function SightScreen() {
   // The aim the shown group was shot at, set before its first shot.
   const aim = group ? aimForShot(plan, group.start, centre) : centre;
   const result = group ? sightCorrection(group.centre, aim, setup.distanceM, click) : null;
-  const text = result ? describeCorrection(result, click) : null;
+  const text = result ? describeCorrection(result, click, t) : null;
   // What a tap on Set aim changes: the aim of the next shot, which then starts a new group.
   const aimNext = aimForShot(plan, log.hits.length, centre);
   const aiming = tab === 'aim';
@@ -71,20 +74,20 @@ export default function SightScreen() {
 
   return (
     <Screen
-      title="Sight adjustment"
+      title={t('sight.title')}
       subtitle={subtitle}
-      footer={<Button variant="primary" label="Back to live view" onPress={() => router.back()} />}
+      footer={<Button variant="primary" label={t('sight.back')} onPress={() => router.back()} />}
       fixed={
         <>
-          <Segmented options={TABS} value={tab} onChange={changeTab} />
+          <Segmented options={tabs} value={tab} onChange={changeTab} />
           {(aiming || group) && (
             <Zoomable
               view={view}
               content={content}
               label={
                 aiming || !text
-                  ? 'Target. Tap where you are aiming. Pinch or double tap to zoom, drag to move.'
-                  : `Target. Group centre is ${text.miss} of the aim point. Pinch or double tap to zoom, drag to move.`
+                  ? t('sight.aimTarget')
+                  : t('sight.groupTarget', { miss: text.miss })
               }
               onTap={
                 aiming
@@ -134,9 +137,9 @@ export default function SightScreen() {
     >
       {aiming ? (
         <>
-          <Text style={styles.caption}>Tap where you are aiming. Starts a new group.</Text>
+          <Text style={styles.caption}>{t('sight.tapAim')}</Text>
           <Button
-            label="Aim at the centre"
+            label={t('sight.aimCentre')}
             onPress={() => {
               heldTap.drop();
               setAim(centre);
@@ -145,12 +148,12 @@ export default function SightScreen() {
         </>
       ) : result && text ? (
         <>
-          <Text style={styles.caption}>Group centre: {text.miss}</Text>
+          <Text style={styles.caption}>{t('sight.groupCentre', { miss: text.miss })}</Text>
           <View style={styles.cards}>
             {[result.windage, result.elevation].map((c, i) => (
               <View key={i} style={styles.card}>
                 <Text style={styles.clicks}>{c.clicks}</Text>
-                <Text style={styles.direction}>{c.clicks === 0 ? 'no change' : `clicks ${c.direction}`}</Text>
+                <Text style={styles.direction}>{c.clicks === 0 ? t('sight.noChange') : t('sight.clicksDirection', { direction: t(`sight.${c.direction}`) })}</Text>
               </View>
             ))}
           </View>
@@ -158,7 +161,7 @@ export default function SightScreen() {
           <ScopeClick value={click} onChange={(value) => dispatch({ type: 'clickSet', click: value })} />
         </>
       ) : (
-        <Text style={styles.muted}>Shoot a group first.</Text>
+        <Text style={styles.muted}>{t('sight.shootFirst')}</Text>
       )}
     </Screen>
   );
@@ -178,5 +181,5 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   clicks: { color: Colors.accent, fontFamily: Fonts.heading, fontSize: 38 },
-  direction: { color: Colors.text, fontFamily: Fonts.semibold, fontSize: 14 },
+  direction: { color: Colors.text, fontFamily: Fonts.semibold, fontSize: 14, textAlign: 'center' },
 });
