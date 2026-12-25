@@ -36,6 +36,8 @@ const DETAIL = 2;
 const TAP_SLOP = 8;
 /** Long, so that a slow, careful press still counts as a tap. */
 const TAP_MS = 10_000;
+/** Time for the whole picture to be drawn again after reset(), before it is captured. */
+export const REDRAW_MS = 150;
 
 export type ZoomHandle = {
   /** Shows the whole picture again. */

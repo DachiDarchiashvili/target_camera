@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import Svg, { Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
+import { Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 
 import { ringPoints, type Scene } from '@/camera/scene';
 import { Colors, Fonts } from '@/constants/theme';
 import { applyHomography, type Point, type Size } from '@/domain/geometry';
 
+import { DetailSvg } from './DetailSvg';
 import { PhotoLayer } from './PhotoLayer';
 
 type Props = {
@@ -26,12 +27,12 @@ export const svgPoints = (points: Point[]): string => points.map((p) => `${p.x},
 export function FrameView({ scene, frame, width, height, viewBox, photo, children }: Props) {
   const { width: w, height: h } = frame;
   return (
-    <Svg width={width} height={height} viewBox={viewBox ?? `0 0 ${w} ${h}`}>
+    <DetailSvg width={width} height={height} viewBox={viewBox ?? `0 0 ${w} ${h}`}>
       {photo && <PhotoLayer uri={photo} width={w} height={h} />}
       {!photo && scene && <SimulatedFrame scene={scene} width={w} height={h} />}
       {!photo && !scene && <NoPicture width={w} height={h} />}
       {children}
-    </Svg>
+    </DetailSvg>
   );
 }
 

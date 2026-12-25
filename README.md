@@ -39,11 +39,12 @@ The first-version features are all built. Most are untested on a real phone and 
   with a fresh reference. Some phone makers stop background apps anyway: if that
   happens, set the app's battery use to *Unrestricted* in Android's settings.
 - **Groups and sight correction:** groups every N shots with size in mm and MOA;
-  an aim point per group; clicks up, down, left or right for the scope's click
-  value (mrad or MOA presets).
+  an aim point per group, set on **Sight adjustment**; clicks up, down, left or
+  right for the scope's click value (mrad or MOA presets).
 - **Saved between runs:** the camera (its ONVIF identity, address and login, in
   encrypted storage), the last distance and caliber, the calibration, the group
-  size, the scope click value and the highlight option. On start the app tries
+  size, the scope click value, **Last group only**, **Stream audio** and **Hit
+  effects**. On start the app tries
   the saved camera first. If it moved to a new IP it is found again by its
   identity, but the saved login is not sent there: you log in again to confirm
   the new address. The setup popup offers **Use saved calibration** when the camera and
@@ -71,11 +72,14 @@ The first-version features are all built. Most are untested on a real phone and 
   **Recalibrate** or **Nothing moved, carry on** (learns a new reference and keeps
   the hits). Somebody walking about keeps the picture changing, so it does not
   trigger this. See [the design](docs/superpowers/specs/2026-12-17-realignment-design.md).
-- **Zoom:** the **Zoom** button on the live view freezes the current corrected
-  target in a popup, first as it is on screen and then as a sharper capture
-  (1600 px on the long side). Pinch or drag, or use **+**, **−** and **Reset**
-  (1× to 6×). The hit markers stay a readable size as you zoom. **Back to live
-  view** closes it; hits and detection carry on underneath.
+- **Live view and menu:** tap the target for **Add hit** and **Undo**; tap a hit
+  to move, delete or reorder it. The menu button holds **Clear**, **Sight
+  adjustment** and **Options** (group size, last group only, stream audio, hit
+  effects, **Recalibrate** and **Reset setup**).
+- **Zoom:** pinch (1× to 6×), drag or double tap the target on the live view,
+  Sight adjustment, Sessions, Position the camera and the size preview. A saved
+  session's picture opens full screen. Shared and saved pictures always show the
+  whole target.
 - **Biallistics:** the app publishes the shooting state through a read-only
   content provider; see [the interface](docs/biallistics-interface.md).
 

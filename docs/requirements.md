@@ -107,7 +107,16 @@ four known points accurately. The blue 5 cm tape mark is therefore not needed
 ## Live view and hit detection
 
 The live view shows only the corrected target, with each hit as a numbered red
-dot at 50% opacity.
+dot at 50% opacity, and the group results under it.
+
+### Zoom
+
+Wherever the target is shown, it can be pinched (1× to 6×), dragged and double
+tapped: on the live view, Sight adjustment, Sessions (the running target and,
+opened full screen, a saved picture), Position the camera and the Real size
+preview. Match the target is the exception: dragging there moves the handles, and
+it has a magnifier. A shared or saved picture always shows the whole target. A
+hit detected outside the visible part is announced on the live view.
 
 ### Detection
 
@@ -134,7 +143,13 @@ dot at 50% opacity.
   is ready, the app saves the hits to the session, takes a new reference and
   restarts numbering. Calibration is kept.
 - **Recalibrate:** returns to target calibration.
-- The newest hit is highlighted and can be zoomed.
+- **Reset setup:** after confirmation, saves the hits as a finished session, keeps
+  saved sessions, forgets the camera and its login, distance, caliber and
+  calibration, and returns to the start screen.
+- **Stream audio:** plays the camera's sound while watching; off by default.
+- **Hit effects:** off, visual (the new marker pulses; the default), or visual and
+  audio (with a short beep), for detected holes.
+- The newest hit is highlighted.
 
 ## Groups, sight correction and sessions
 
@@ -153,8 +168,8 @@ MOA. MOA = size in mm ÷ (distance in m × 0.2909).
 
 Also in the first version:
 
-- **Aim and sight correction:** the user marks the aim point on the live screen before
-  shooting a group, and can change it between groups. Each group is measured against
+- **Aim and sight correction:** the user sets the aim point on the Sight adjustment
+  screen, before the first shot or between groups. Each group is measured against
   the aim set before it: miss in cm, angular error in mrad and MOA, and clicks up, down,
   left or right for the scope's click value (default 0.1 mrad; presets for other mrad and
   MOA scopes). All inputs and calculations are metric.

@@ -17,7 +17,7 @@ import { LivePopups } from '@/components/live/LivePopups';
 import { QuickButtons, useQuickButtons } from '@/components/live/QuickButtons';
 import { Screen } from '@/components/Screen';
 import { TargetView, targetViewSize } from '@/components/TargetView';
-import { Zoomable, type ZoomHandle } from '@/components/Zoomable';
+import { REDRAW_MS, Zoomable, type ZoomHandle } from '@/components/Zoomable';
 import { Colors, Fonts } from '@/constants/theme';
 import { caliberName } from '@/domain/calibers';
 import { targetCentre, warpFor } from '@/domain/calibration';
@@ -27,6 +27,7 @@ import { pickHit } from '@/domain/hits';
 import { anyOpen, closeTop, NO_LAYERS } from '@/domain/liveLayers';
 import { LIVE_MARGIN, longestSide, targetWindow } from '@/domain/liveLayout';
 import { aimForShot, groupCorrections } from '@/domain/sight';
+import { ZOOM_PIXELS } from '@/domain/viewport';
 import { useCapture } from '@/hooks/useCapture';
 import { useHeldTap } from '@/hooks/useHeldTap';
 import { cameraNative } from '@/native/cameraNative';
@@ -36,12 +37,8 @@ import { currentSession } from '@/store/reducer';
 import { useWatchSession } from '@/store/WatchProvider';
 
 const HIT_RADIUS = 22;
-/** Long side, in pixels, of the pictures taken while zoomed in. */
-const ZOOM_PIXELS = 1600;
 /** Wait between pictures on the live view. */
 const REFRESH_MS = 600;
-/** Time for the whole target to be drawn again before a picture of it is made. */
-const REDRAW_MS = 150;
 /** Space under the menu button and the hit bar. */
 const BOTTOM = 18;
 /** Space between the menu button and what is above or beside it. */

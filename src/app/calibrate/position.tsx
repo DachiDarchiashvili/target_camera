@@ -1,4 +1,5 @@
 import { Redirect, router } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Path } from 'react-native-svg';
 
@@ -6,6 +7,7 @@ import { Button } from '@/components/Button';
 import { FrameView } from '@/components/FrameView';
 import { ProgressHeader } from '@/components/ProgressHeader';
 import { Screen } from '@/components/Screen';
+import { Zoomable } from '@/components/Zoomable';
 import { Colors } from '@/constants/theme';
 import { positionGuides } from '@/domain/calibration';
 import { useCapture } from '@/hooks/useCapture';
@@ -23,6 +25,7 @@ export default function PositionScreen() {
   const { state, camera } = useAppStore();
   const window = useWindowDimensions();
   const live = useCapture(camera, undefined, REFRESH_MS);
+  const [touching, setTouching] = useState(false);
 
   if (!state.setup) return <Redirect href="/" />;
 
@@ -37,6 +40,7 @@ export default function PositionScreen() {
   return (
     <Screen
       header={<ProgressHeader step={2} />}
+      scrollEnabled={!touching}
       title="Position the camera"
       subtitle={real ? 'Live view. Move the camera or its stand until the target looks right.' : 'Simulated camera. A real camera shows its live view here.'}
       footer={
@@ -47,12 +51,19 @@ export default function PositionScreen() {
         />
       }
     >
-      <View style={{ width, alignSelf: 'center' }}>
-        <FrameView scene={scene} frame={frame} width={width} height={height} photo={live.uri}>
-          <Path d={toPath(guides.thirds)} stroke="#fff" strokeOpacity={0.35} strokeWidth={stroke} />
-          <Path d={toPath(guides.cross)} stroke={Colors.accent} strokeWidth={stroke * 2} />
-        </FrameView>
-      </View>
+      <Zoomable
+        view={{ width, height }}
+        content={{ width, height }}
+        label="Camera picture. Pinch or double tap to zoom, drag to move."
+        onInteracting={setTouching}
+      >
+        {(zoom) => (
+          <FrameView scene={scene} frame={frame} width={width} height={height} photo={live.uri}>
+            <Path d={toPath(guides.thirds)} stroke="#fff" strokeOpacity={0.35} strokeWidth={stroke / zoom} />
+            <Path d={toPath(guides.cross)} stroke={Colors.accent} strokeWidth={(stroke * 2) / zoom} />
+          </FrameView>
+        )}
+      </Zoomable>
       {live.error && <Text style={styles.error}>{live.error}</Text>}
       {real && <Text style={styles.size}>{frame.width}×{frame.height} pixels</Text>}
       <View style={styles.tips}>

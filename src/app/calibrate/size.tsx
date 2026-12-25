@@ -6,12 +6,14 @@ import { Button } from '@/components/Button';
 import { Field } from '@/components/Field';
 import { ProgressHeader } from '@/components/ProgressHeader';
 import { Screen } from '@/components/Screen';
-import { TargetView } from '@/components/TargetView';
+import { TargetView, targetViewSize } from '@/components/TargetView';
+import { Zoomable } from '@/components/Zoomable';
 import { Colors, Fonts } from '@/constants/theme';
 import { bulletMm } from '@/domain/calibers';
 import { isSilhouette, MIN_PIXELS_PER_HOLE, pixelsPerHole, warpFor, type Calibration, type Shape } from '@/domain/calibration';
 import type { Quad } from '@/domain/geometry';
 import { parsePositive } from '@/domain/input';
+import { ZOOM_PIXELS } from '@/domain/viewport';
 import { useCapture } from '@/hooks/useCapture';
 import { useAppStore } from '@/store/AppStore';
 
@@ -31,7 +33,9 @@ export default function SizeScreen() {
     shape && handles && widthCm && heightCm
       ? { shape, handles: JSON.parse(handles) as Quad, widthCm, heightCm, frame: camera.frame }
       : null;
-  const photo = useCapture(camera, calibration ? warpFor(calibration, 600) : undefined, 1000);
+  const [zoom, setZoom] = useState(1);
+  const [touching, setTouching] = useState(false);
+  const photo = useCapture(camera, calibration ? warpFor(calibration, zoom > 1 ? ZOOM_PIXELS : 600) : undefined, 1000);
   if (!setup || !shape || !handles) return <Redirect href="/" />;
 
   const bullet = bulletMm(setup.caliberId, setup.customMm)!;
@@ -55,10 +59,13 @@ export default function SizeScreen() {
   };
 
   const diameter = shape === 'circle' ? ' (diameter)' : '';
+  const maxSize = Math.min(window.width - 90, 360);
+  const preview = calibration && targetViewSize(calibration, maxSize);
 
   return (
     <Screen
       header={<ProgressHeader step={2} />}
+      scrollEnabled={!touching}
       title="Real size"
       subtitle={`${camera.capture ? 'Live camera.' : 'Simulated camera.'} ${isSilhouette(shape) ? 'Measure the box around the figure, from shoulder to shoulder and from the top of the head to the bottom, and enter it.' : 'Measure the outlined area and enter it.'}`}
       footer={
@@ -81,11 +88,21 @@ export default function SizeScreen() {
           />
         </View>
       </View>
-      {calibration && (
+      {calibration && preview && (
         <>
           <View style={styles.preview}>
             <Text style={styles.caption}>Corrected preview</Text>
-            <TargetView calibration={calibration} scene={camera.scene} maxSize={Math.min(window.width - 90, 360)} photo={photo.uri} />
+            <Zoomable
+              view={preview}
+              content={preview}
+              label="Corrected preview. Pinch or double tap to zoom, drag to move."
+              onInteracting={setTouching}
+              onZoom={setZoom}
+            >
+              {(z) => (
+                <TargetView calibration={calibration} scene={camera.scene} maxSize={maxSize} photo={photo.uri} markScale={1 / z} />
+              )}
+            </Zoomable>
           </View>
           <Text style={[styles.notice, !sharp && styles.warning]}>
             {sharp

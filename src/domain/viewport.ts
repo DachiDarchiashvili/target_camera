@@ -1,6 +1,9 @@
 import type { Point, Size } from './geometry';
 import { clampOffset, clampZoom, zoomAround } from './zoom';
 
+/** Long side, in pixels, of the pictures taken while zoomed in. */
+export const ZOOM_PIXELS = 1600;
+
 /** How the picture sits in its viewport: `x` and `y` are its centre's offset from the viewport's. */
 export type Pose = { zoom: number; x: number; y: number };
 

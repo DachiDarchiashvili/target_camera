@@ -1,16 +1,18 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { Button } from '@/components/Button';
 import { Field } from '@/components/Field';
+import { ImageViewer } from '@/components/ImageViewer';
 import { Screen } from '@/components/Screen';
 import { StorageNotice } from '@/components/StorageNotice';
-import { TargetView } from '@/components/TargetView';
+import { TargetView, targetViewSize } from '@/components/TargetView';
+import { REDRAW_MS, Zoomable, type ZoomHandle } from '@/components/Zoomable';
 import { Colors, Fonts } from '@/constants/theme';
 import { groupHits } from '@/domain/grouping';
 import { bestMoa, sessionLabel, shotCount, type SessionRecord } from '@/domain/session';
@@ -23,6 +25,9 @@ export default function SessionsScreen() {
   const { photo } = useLocalSearchParams<{ photo?: string }>();
   const window = useWindowDimensions();
   const card = useRef<ComponentRef<typeof View>>(null);
+  const zoomable = useRef<ZoomHandle>(null);
+  const [touching, setTouching] = useState(false);
+  const [viewing, setViewing] = useState<SessionRecord | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<SessionRecord | null>(null);
@@ -33,11 +38,15 @@ export default function SessionsScreen() {
   const { calibration, setup, log, perGroup } = state;
   const showCard = current !== null && calibration !== null && setup !== null;
   const groups = setup ? groupHits(log.hits, perGroup, setup.distanceM) : [];
+  const maxSize = Math.min(window.width - 64, 420);
+  const size = calibration && targetViewSize(calibration, maxSize);
 
-  /** Takes a picture of the card and returns its file. */
+  /** Takes a picture of the card, showing the whole target, and returns its file. */
   const snapshot = async () => {
     deleteImage(shared.current);
     shared.current = null;
+    zoomable.current?.reset();
+    await new Promise((resolve) => setTimeout(resolve, REDRAW_MS));
     return captureRef(card, { format: 'png', quality: 1 });
   };
 
@@ -89,6 +98,7 @@ export default function SessionsScreen() {
   return (
     <Screen
       title="Sessions"
+      scrollEnabled={!touching}
       subtitle="Saved on this phone. Works without internet."
       footer={
         <>
@@ -102,27 +112,41 @@ export default function SessionsScreen() {
       {message && <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>}
 
       {showCard ? (
-        // This card is what gets saved and shared.
-        <View ref={card} collapsable={false} style={styles.card}>
-          <Text style={styles.cardTitle}>
-            {setup.distanceM} m · {current.caliber}
-          </Text>
-          <TargetView
-            calibration={calibration}
-            scene={camera.scene}
-            maxSize={Math.min(window.width - 64, 420)}
-            hits={log.hits}
-            photo={photo ?? null}
-          />
-          <Text style={styles.small}>
-            {groups.length
-              ? groups
-                  .map((g) => `Group ${g.number}: ${g.hits.length} shots${g.moa === null ? '' : `, ${g.moa.toFixed(2)} MOA`}`)
-                  .join('\n')
-              : 'No shots on this target yet.'}
-          </Text>
-          {state.notes ? <Text style={styles.small}>{state.notes}</Text> : null}
-        </View>
+        <>
+          {/* This card is what gets saved and shared. */}
+          <View ref={card} collapsable={false} style={styles.card}>
+            <Text style={styles.cardTitle}>
+              {setup.distanceM} m · {current.caliber}
+            </Text>
+            <Zoomable
+              ref={zoomable}
+              view={size!}
+              content={size!}
+              label="Target with numbered hits. Pinch or double tap to zoom, drag to move."
+              onInteracting={setTouching}
+            >
+              {(zoom) => (
+                <TargetView
+                  calibration={calibration}
+                  scene={camera.scene}
+                  maxSize={maxSize}
+                  hits={log.hits}
+                  photo={photo ?? null}
+                  markScale={1 / zoom}
+                />
+              )}
+            </Zoomable>
+            <Text style={styles.small}>
+              {groups.length
+                ? groups
+                    .map((g) => `Group ${g.number}: ${g.hits.length} shots${g.moa === null ? '' : `, ${g.moa.toFixed(2)} MOA`}`)
+                    .join('\n')
+                : 'No shots on this target yet.'}
+            </Text>
+            {state.notes ? <Text style={styles.small}>{state.notes}</Text> : null}
+          </View>
+          <Text style={styles.hint}>Zoom is for looking. The shared picture always shows the whole target.</Text>
+        </>
       ) : (
         <Text style={styles.small}>No shots yet. The target picture can be shared once you have shot.</Text>
       )}
@@ -137,9 +161,17 @@ export default function SessionsScreen() {
 
       {current && <Row session={current} running />}
       {state.history.map((s) => (
-        <Row key={s.id} session={s} onShare={() => shareOld(s)} onDelete={() => setDeleting(s)} />
+        <Row
+          key={s.id}
+          session={s}
+          onOpen={() => setViewing(s)}
+          onShare={() => shareOld(s)}
+          onDelete={() => setDeleting(s)}
+        />
       ))}
       {!current && state.history.length === 0 && <Text style={styles.small}>No saved sessions yet.</Text>}
+
+      <ImageViewer uri={viewing?.imageUri ?? null} title={viewing?.label ?? ''} onClose={() => setViewing(null)} />
 
       <BottomSheet visible={deleting !== null} onClose={() => setDeleting(null)} title="Delete this session?">
         <Text style={styles.label}>
@@ -153,16 +185,29 @@ export default function SessionsScreen() {
   );
 }
 
-type RowProps = { session: SessionRecord; running?: boolean; onShare?: () => void; onDelete?: () => void };
+type RowProps = {
+  session: SessionRecord;
+  running?: boolean;
+  onOpen?: () => void;
+  onShare?: () => void;
+  onDelete?: () => void;
+};
 
-function Row({ session, running, onShare, onDelete }: RowProps) {
+function Row({ session, running, onOpen, onShare, onDelete }: RowProps) {
   const best = bestMoa(session, session.perGroup);
   const last = session.strings.at(-1)!;
   const shots = shotCount(session);
   return (
     <View style={styles.row}>
       {session.imageUri ? (
-        <Image source={{ uri: session.imageUri }} contentFit="cover" style={styles.photo} accessibilityLabel="Saved target picture" />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Open picture of ${session.label}`}
+          android_ripple={{ color: Colors.borderStrong, foreground: true }}
+          onPress={onOpen}
+        >
+          <Image source={{ uri: session.imageUri }} contentFit="cover" style={styles.photo} />
+        </Pressable>
       ) : (
         <Thumbnail string={last} />
       )}
@@ -213,6 +258,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
+  hint: { color: Colors.muted, fontFamily: Fonts.body, fontSize: 12, textAlign: 'center' },
   cardTitle: { color: Colors.text, fontFamily: Fonts.heading, fontSize: 18 },
   row: {
     flexDirection: 'row',
