@@ -8,7 +8,7 @@
 
 **Tech Stack:** Expo SDK 58, React Native 0.88, react-native-gesture-handler 3, Reanimated 4, react-native-svg, Kotlin (Expo module), Vitest.
 
-**Spec:** [docs/superpowers/specs/2026-12-26-live-view-redesign-design.md](../specs/2026-12-26-live-view-redesign-design.md). Boards: `New*.dc.html` on the design canvas linked there.
+**Spec:** [docs/superpowers/specs/2026-12-26-live-view-redesign-design.md](../specs/2026-12-26-live-view-redesign-design.md). Boards: the "Screens" page of the design canvas; the spec lists them by part.
 
 ## Global Constraints
 
@@ -224,10 +224,10 @@ In `connectorSaved.test.ts`, following its setup: `it('forgets the camera and en
 - [ ] **Step 2:** `QuickButtons`: Add hit over Undo, right centre of the target, translucent; visibility from `quickVisible`; Undo disabled when `log.past` is empty; screen reader state from `AccessibilityInfo`.
 - [ ] **Step 3:** `HitBar`: Earlier, Move, Delete, Later along the bottom for the selected hit.
 - [ ] **Step 4:** `LiveMenu`: rounded square button bottom right; panel Clear, Sight adjustment, Options; Options has a back row, Group size, Last group only, Stream audio ("Camera has no sound" and disabled when `hasAudio === false`), Hit effects, Recalibrate, a divider, red Reset setup. The menu button cancels an awaited tap. Android back closes popup, then submenu, then menu, then behaves as today.
-- [ ] **Step 5:** `LivePopups`: group size (− value +), hit effects (Off, Visual, Visual & audio; choosing previews it), Clear (today's text), Reset setup. Reset confirms with: capture `ZoomHandle.content` with `captureRef` and `keepImage` (on failure, no picture), dispatch `setupReset`, `camera.forget()`, `router.dismissAll()` then `router.replace('/')`.
+- [ ] **Step 5:** `LivePopups`: group size (− value +), hit effects (Off, Visual, Visual & audio; choosing previews it), Clear (today's text), Reset setup. The reset popup reads "The camera and its login, distance, caliber and calibration are set up again from the start. Saved sessions are kept, and the hits on this target are saved first." Reset confirms with: capture `ZoomHandle.content` with `captureRef` and `keepImage` (on failure, no picture), dispatch `setupReset`, `camera.forget()`, `router.dismissAll()` then `router.replace('/')`.
 - [ ] **Step 6:** `HitPulse`: three yellow pulses over about 2.4 s on the hit with `detectedId`, only when it changes while mounted and `hitEffect !== 'off'`; with reduced motion, a still ring for the same time. Pass the same hit as `watch`.
 - [ ] **Step 7:** `GroupList`: the first card gets a 2 dp accent border and accent title.
-- [ ] **Step 8:** Run the checks. On the emulator compare with boards `NewLive`, `NewQuick`, `NewMenu`, `NewOptions`, `NewGroup`, `NewEffects`; try tap to add while zoomed, the 4 s hide, and Reset setup.
+- [ ] **Step 8:** Run the checks. On the emulator compare with boards `Live`, `LiveQuick`, `LiveZoom`, `LiveEdit`, `LiveNewHit`, `Moved`, `LiveMenu`, `LiveOptions`, `LiveGroup`, `LiveEffects`, `LiveClear`, `LiveReset`; try tap to add while zoomed, the 4 s hide, and Reset setup.
 - [ ] **Step 9:** Commit `feat: redesign the live view`.
 
 ### Task 7: Sight adjustment
@@ -248,7 +248,7 @@ it('takes an aim before the first shot', () =>
 Run `npm test`. Expected: PASS (existing behaviour, now relied on).
 
 - [ ] **Step 2:** Title "Sight adjustment". Tabs Correction / Set aim. Correction keeps today's content, with one "Scope click" row opening a sheet of the six `CLICK_PRESETS`; "Shoot a group first." shows only on this tab. Set aim: tap dispatches `aimSet`, "Aim at the centre" button, crosshair on the aim for the next group, hint "Tap where you are aiming. Applies from the next group." The target is in `Zoomable`, on the frozen `photo`.
-- [ ] **Step 3:** Run the checks; compare with board `NewSight` on the emulator.
+- [ ] **Step 3:** Run the checks; compare with board `Sight` on the emulator.
 - [ ] **Step 4:** Commit `feat: set the aim on the sight screen`.
 
 ### Task 8: Zoom on the other screens, and documents
@@ -264,5 +264,5 @@ Run `npm test`. Expected: PASS (existing behaviour, now relied on).
 - [ ] **Step 1:** Wrap the current target in Sessions, the position picture and the size preview in `Zoomable`, turning off screen scrolling through `onInteracting`. The shared and saved picture must show the whole target: capture the card after `ZoomHandle.reset()` and one frame.
 - [ ] **Step 2:** Tapping a saved session's picture opens `ImageViewer`; rows without a picture do not open.
 - [ ] **Step 3:** Update `docs/requirements.md` (aim is set on Sight adjustment; zoom wherever the target is shown; Reset setup, stream audio, hit effects) and any README lines naming the old buttons.
-- [ ] **Step 4:** Run the checks. On the emulator: share a zoomed session and confirm the picture shows the whole target; open a saved picture.
+- [ ] **Step 4:** Run the checks. On the emulator: share a zoomed session and confirm the picture shows the whole target; open a saved picture. Compare with boards `Sessions` and `SessionPicture`.
 - [ ] **Step 5:** Commit `feat: zoom wherever the target is shown`.

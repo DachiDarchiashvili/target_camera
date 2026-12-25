@@ -1,9 +1,14 @@
 # Live view redesign: design
 
-The boards are on the "New live view (yours)" page of the
-[design canvas](https://claude.ai/artifact/4XyDgcuJci8D9BRirhA1iD): `NewLive`, `NewQuick`,
-`NewZoom`, `NewMenu`, `NewOptions`, `NewGroup`, `NewEffects`, `NewSight`, `NewSessions`
-(`project/<Name>.dc.html`). Where this document and a board differ, this document wins.
+The boards are on the "Screens" page of the
+[design canvas](https://claude.ai/artifact/4XyDgcuJci8D9BRirhA1iD) (`project/<Name>.dc.html`).
+Where this document and a board differ, this document wins.
+
+| Part | Boards |
+|------|--------|
+| Live view | `Live`, `LiveQuick`, `LiveZoom`, `LiveEdit`, `LiveNewHit`, `Moved` |
+| Menu and popups | `LiveMenu`, `LiveOptions`, `LiveGroup`, `LiveEffects`, `LiveClear`, `LiveReset` |
+| Review | `Sight`, `Sessions`, `SessionPicture` |
 
 Lines marked **(my call)** were not discussed; change any of them when reviewing.
 
@@ -131,7 +136,7 @@ The live view still draws the aim cross, and the dashed one for an aim that star
 | Where | Zoom |
 |---|---|
 | Sessions, current target | Yes. The shared and saved picture always shows the whole target |
-| Sessions, a saved session | Tap its picture to open it full screen with zoom; a session without a picture does not open **(my call, not on a board)** |
+| Sessions, a saved session | Tap its picture to open it full screen with zoom; a session without a picture does not open **(my call)** |
 | Position the camera, Real size preview | Yes **(my call)** |
 | Match the target | No: dragging there moves the handles, and it already has a magnifier **(my call)** |
 
