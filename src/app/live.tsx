@@ -1,6 +1,6 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { Redirect, router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
@@ -27,8 +27,8 @@ import { pickHit } from '@/domain/hits';
 import { anyOpen, closeTop, NO_LAYERS } from '@/domain/liveLayers';
 import { LIVE_MARGIN, longestSide, targetWindow } from '@/domain/liveLayout';
 import { aimForShot, groupCorrections } from '@/domain/sight';
-import { DOUBLE_TAP_MS } from '@/domain/viewport';
 import { useCapture } from '@/hooks/useCapture';
+import { useHeldTap } from '@/hooks/useHeldTap';
 import { cameraNative } from '@/native/cameraNative';
 import { keepImage } from '@/persistence/sessionImage';
 import { useAppStore } from '@/store/AppStore';
@@ -59,8 +59,8 @@ export default function LiveScreen() {
   const [mode, setMode] = useState<TapMode>(null);
   const [layers, setLayers] = useState(NO_LAYERS);
   const [resetting, setResetting] = useState(false);
-  /** A tap that adds or moves a hit, held back until it cannot be the start of a double tap. */
-  const heldTap = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A tap that adds or moves a hit.
+  const heldTap = useHeldTap();
 
   const { setup, calibration, log, perGroup, aims, click, lastGroupOnly, detectedId, hitEffect } = state;
   const hits = log.hits;
@@ -93,12 +93,6 @@ export default function LiveScreen() {
     }, [layers]),
   );
 
-  const dropHeldTap = () => {
-    if (heldTap.current) clearTimeout(heldTap.current);
-    heldTap.current = null;
-  };
-  useEffect(() => dropHeldTap, []);
-
   // A reset goes to the start screen by itself.
   if (!setup || !calibration) return resetting ? null : <Redirect href="/" />;
 
@@ -120,7 +114,7 @@ export default function LiveScreen() {
 
   /** Drops the selection and any tap that is awaited or held back. */
   const deselect = () => {
-    dropHeldTap();
+    heldTap.drop();
     setSelectedId(null);
     setMode(null);
   };
@@ -153,14 +147,12 @@ export default function LiveScreen() {
       setSelectedId(pickHit(shown.hits, at, HIT_RADIUS / zoom / content.scale, selectedId));
       return;
     }
-    dropHeldTap();
-    heldTap.current = setTimeout(() => {
-      heldTap.current = null;
+    heldTap.hold(() => {
       if (awaited === 'add') dispatch({ type: 'hitAdded', point: at });
       else if (hit) dispatch({ type: 'hitMoved', id: hit.id, point: at });
       setMode(null);
       quick.show();
-    }, DOUBLE_TAP_MS);
+    });
   };
   const tapBeside = () => {
     if (awaited !== null) return;
@@ -232,7 +224,7 @@ export default function LiveScreen() {
                   label="Target with numbered hits. Pinch or double tap to zoom, drag to move."
                   onTap={tap}
                   onTapBeside={tapBeside}
-                  onDoubleTap={dropHeldTap}
+                  onDoubleTap={heldTap.drop}
                   onInteracting={quick.touch}
                   onZoom={setZoom}
                   watch={detected ? { id: detected.id, ...inView(detected) } : null}

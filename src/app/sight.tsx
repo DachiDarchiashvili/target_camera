@@ -1,91 +1,163 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Circle, Path } from 'react-native-svg';
 
 import { Button } from '@/components/Button';
 import { Crosshair } from '@/components/Crosshair';
+import { ScopeClick } from '@/components/ScopeClick';
 import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { TargetView, targetViewSize } from '@/components/TargetView';
+import { Zoomable } from '@/components/Zoomable';
 import { Colors, Fonts } from '@/constants/theme';
 import { targetCentre } from '@/domain/calibration';
+import type { Point } from '@/domain/geometry';
 import { groupHits, sightGroup } from '@/domain/grouping';
-import { aimForShot, CLICK_PRESETS, clickLabel, sightCorrection } from '@/domain/sight';
+import { LIVE_MARGIN, longestSide } from '@/domain/liveLayout';
+import { aimForShot, nextAimShot, sightCorrection } from '@/domain/sight';
 import { describeCorrection } from '@/domain/sightText';
+import { useHeldTap } from '@/hooks/useHeldTap';
 import { useAppStore } from '@/store/AppStore';
 
-const optionsFor = (unit: 'mrad' | 'moa') =>
-  CLICK_PRESETS.filter((c) => c.unit === unit).map((c) => ({ value: `${c.unit}-${c.value}`, label: clickLabel(c) }));
-const MRAD_OPTIONS = optionsFor('mrad');
-const MOA_OPTIONS = optionsFor('moa');
+type Tab = 'correction' | 'aim';
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'correction', label: 'Correction' },
+  { value: 'aim', label: 'Set aim' },
+];
+/** The most the target window takes of the screen's height, so what is under it stays in sight. */
+const WINDOW_SHARE = 0.42;
+/** Widest target window, for tablets. */
+const WINDOW_MAX = 420;
 
 export default function SightScreen() {
   const { state, dispatch, camera } = useAppStore();
-  const window = useWindowDimensions();
-  // The picture that was on the live screen when Sight was pressed. It is never refreshed here.
+  const screen = useWindowDimensions();
+  // The picture that was on the live screen when this one was opened. It is never refreshed here.
   const { photo } = useLocalSearchParams<{ photo?: string }>();
+  const [tab, setTab] = useState<Tab>('correction');
+  const heldTap = useHeldTap();
   const { setup, calibration, log, perGroup, aims, click } = state;
   if (!setup || !calibration) return <Redirect href="/" />;
 
   const source = photo ? 'Frozen camera frame' : camera.scene ? 'Simulated' : 'No picture';
-
-  const back = <Button variant="primary" label="Back to live view" onPress={() => router.back()} />;
   const group = sightGroup(groupHits(log.hits, perGroup, setup.distanceM), perGroup);
-  if (!group) {
-    return (
-      <Screen title="Sight correction" subtitle={source} footer={back}>
-        <Text style={styles.muted}>Shoot a group first.</Text>
-      </Screen>
-    );
-  }
+  const subtitle = group
+    ? `Group ${group.number} · ${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'} · ${setup.distanceM} m · ${source}`
+    : `${setup.distanceM} m · ${source}`;
 
-  const maxSize = Math.min(window.width - 60, 420, window.height * 0.4);
-  const { width, height, scale } = targetViewSize(calibration, maxSize);
-  // The aim this group was shot at, set before its first shot.
-  const aim = aimForShot(aims, (group.number - 1) * perGroup, targetCentre(calibration));
-  const result = sightCorrection(group.centre, aim, setup.distanceM, click);
-  const text = describeCorrection(result, click);
-  const pick = (key: string) => {
-    const next = CLICK_PRESETS.find((c) => `${c.unit}-${c.value}` === key);
-    if (next) dispatch({ type: 'clickSet', click: next });
+  const width = Math.min(screen.width - 2 * LIVE_MARGIN, WINDOW_MAX);
+  const view = { width, height: Math.min(width, screen.height * WINDOW_SHARE) };
+  const maxSize = longestSide({ width: calibration.widthCm, height: calibration.heightCm }, view);
+  const content = targetViewSize(calibration, maxSize);
+  const inView = (p: Point): Point => ({ x: p.x * content.scale, y: p.y * content.scale });
+
+  const centre = targetCentre(calibration);
+  // The aim the shown group was shot at, set before its first shot.
+  const aim = group ? aimForShot(aims, (group.number - 1) * perGroup, centre) : centre;
+  const result = group ? sightCorrection(group.centre, aim, setup.distanceM, click) : null;
+  const text = result ? describeCorrection(result, click) : null;
+  // What a tap on Set aim changes: the aim of the next group.
+  const aimNext = aimForShot(aims, nextAimShot(log.hits.length, perGroup), centre);
+  const aiming = tab === 'aim';
+
+  const setAim = (point: Point) => dispatch({ type: 'aimSet', point });
+  const changeTab = (next: Tab) => {
+    heldTap.drop();
+    setTab(next);
   };
-  const from = { x: aim.x * scale, y: aim.y * scale };
-  const to = { x: group.centre.x * scale, y: group.centre.y * scale };
 
   return (
     <Screen
-      title="Sight correction"
-      subtitle={`Group ${group.number} · ${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'} · ${setup.distanceM} m · ${source}`}
-      footer={back}
+      title="Sight adjustment"
+      subtitle={subtitle}
+      footer={<Button variant="primary" label="Back to live view" onPress={() => router.back()} />}
+      fixed={
+        <>
+          <Segmented options={TABS} value={tab} onChange={changeTab} />
+          {(aiming || group) && (
+            <Zoomable
+              view={view}
+              content={content}
+              label={
+                aiming || !text
+                  ? 'Target. Tap where you are aiming. Pinch or double tap to zoom, drag to move.'
+                  : `Target. Group centre is ${text.miss} of the aim point. Pinch or double tap to zoom, drag to move.`
+              }
+              onTap={
+                aiming
+                  ? (p) => heldTap.hold(() => setAim({ x: p.x / content.scale, y: p.y / content.scale }))
+                  : undefined
+              }
+              onDoubleTap={heldTap.drop}
+            >
+              {(zoom) => (
+                <TargetView
+                  calibration={calibration}
+                  scene={camera.scene}
+                  maxSize={maxSize}
+                  hits={log.hits}
+                  photo={photo ?? null}
+                  markScale={1 / zoom}
+                >
+                  {aiming ? (
+                    <Crosshair at={aimNext} scale={content.scale} markScale={1 / zoom} />
+                  ) : (
+                    group && (
+                      <>
+                        <Path
+                          d={`M${inView(aim).x} ${inView(aim).y}L${inView(group.centre).x} ${inView(group.centre).y}`}
+                          stroke={Colors.accent}
+                          strokeWidth={3 / zoom}
+                          strokeDasharray={`${6 / zoom} ${4 / zoom}`}
+                        />
+                        <Crosshair at={aim} scale={content.scale} markScale={1 / zoom} />
+                        <Circle
+                          cx={inView(group.centre).x}
+                          cy={inView(group.centre).y}
+                          r={7 / zoom}
+                          fill={Colors.accent}
+                          stroke="#000"
+                          strokeWidth={2 / zoom}
+                        />
+                      </>
+                    )
+                  )}
+                </TargetView>
+              )}
+            </Zoomable>
+          )}
+        </>
+      }
     >
-      <View style={{ width, height, alignSelf: 'center' }} accessible accessibilityLabel={`Group centre is ${text.miss} of the aim point.`}>
-        <TargetView
-          calibration={calibration}
-          scene={camera.scene}
-          maxSize={maxSize}
-          hits={log.hits}
-          photo={photo ?? null}
-        >
-          <Path d={`M${from.x} ${from.y}L${to.x} ${to.y}`} stroke={Colors.accent} strokeWidth={3} strokeDasharray="6 4" />
-          <Crosshair at={aim} scale={scale} />
-          <Circle cx={to.x} cy={to.y} r={7} fill={Colors.accent} stroke="#000" strokeWidth={2} />
-        </TargetView>
-      </View>
-      <Text style={styles.caption}>
-        Group centre: {text.miss}. The aim was set before this group; change it with Aim on the live view.
-      </Text>
-      <View style={styles.cards}>
-        {[result.windage, result.elevation].map((c, i) => (
-          <View key={i} style={styles.card}>
-            <Text style={styles.clicks}>{c.clicks}</Text>
-            <Text style={styles.direction}>{c.clicks === 0 ? 'no change' : `clicks ${c.direction}`}</Text>
+      {aiming ? (
+        <>
+          <Text style={styles.caption}>Tap where you are aiming. Applies from the next group.</Text>
+          <Button
+            label="Aim at the centre"
+            onPress={() => {
+              heldTap.drop();
+              setAim(centre);
+            }}
+          />
+        </>
+      ) : result && text ? (
+        <>
+          <Text style={styles.caption}>Group centre: {text.miss}</Text>
+          <View style={styles.cards}>
+            {[result.windage, result.elevation].map((c, i) => (
+              <View key={i} style={styles.card}>
+                <Text style={styles.clicks}>{c.clicks}</Text>
+                <Text style={styles.direction}>{c.clicks === 0 ? 'no change' : `clicks ${c.direction}`}</Text>
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
-      <Text style={styles.caption}>{text.angle}</Text>
-      <Text style={styles.muted}>Scope click value: {clickLabel(click)}</Text>
-      <Segmented options={MRAD_OPTIONS} value={click.unit === 'mrad' ? `mrad-${click.value}` : ''} onChange={pick} />
-      <Segmented options={MOA_OPTIONS} value={click.unit === 'moa' ? `moa-${click.value}` : ''} onChange={pick} />
+          <Text style={styles.caption}>{text.angle}</Text>
+          <ScopeClick value={click} onChange={(value) => dispatch({ type: 'clickSet', click: value })} />
+        </>
+      ) : (
+        <Text style={styles.muted}>Shoot a group first.</Text>
+      )}
     </Screen>
   );
 }
