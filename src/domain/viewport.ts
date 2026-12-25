@@ -64,20 +64,19 @@ export const settle = (pose: Pose): Pose => (isZoomed(pose) ? pose : HOME);
 export const isOnPicture = (p: Point, content: Size): boolean =>
   p.x >= 0 && p.x <= content.width && p.y >= 0 && p.y <= content.height;
 
-const samePoint = (a: Point | null, b: Point | null): boolean =>
-  a === b || (a !== null && b !== null && a.x === b.x && a.y === b.y);
-
-/** The watched point as last seen, and the same point again while it still waits to be seen. */
-export type Watch = { last: Point | null; missed: Point | null };
+/** Something on the picture to call attention to, in content coordinates. A new id is a new arrival. */
+export type Watched = Point & { id: number };
+/** The id last seen, and whether it still waits to be on screen. */
+export type Watch = { last: number | null; missed: boolean };
 
 /**
  * Follows a watched point. One that arrives outside the viewport is missed until it has been on
- * screen; one that was already seen is not missed when it is moved off screen later. Returns the
- * same object when nothing changed.
+ * screen; one that is moved, or whose picture is moved, is not a new arrival. Returns the same
+ * object when nothing changed.
  */
-export function follow(watch: Watch, point: Point | null, pose: Pose, content: Size, view: Size): Watch {
-  const hidden = (p: Point) => isZoomed(pose) && !isVisible(pose, p, content, view);
-  if (!samePoint(watch.last, point)) return { last: point, missed: point && hidden(point) ? point : null };
-  if (watch.missed && !hidden(watch.missed)) return { last: watch.last, missed: null };
-  return watch;
+export function follow(watch: Watch, point: Watched | null, pose: Pose, content: Size, view: Size): Watch {
+  const hidden = point !== null && isZoomed(pose) && !isVisible(pose, point, content, view);
+  const id = point?.id ?? null;
+  if (id !== watch.last) return { last: id, missed: hidden };
+  return watch.missed && !hidden ? { last: id, missed: false } : watch;
 }

@@ -235,7 +235,7 @@ export default function LiveScreen() {
                   onDoubleTap={dropHeldTap}
                   onInteracting={quick.touch}
                   onZoom={setZoom}
-                  watch={detected ? inView(detected) : null}
+                  watch={detected ? { id: detected.id, ...inView(detected) } : null}
                 >
                   {(z) => (
                     <>
@@ -252,13 +252,15 @@ export default function LiveScreen() {
                         <Crosshair at={aimNow} scale={content.scale} markScale={1 / z} />
                         {aimNext && <Crosshair at={aimNext.point} scale={content.scale} markScale={1 / z} dashed />}
                       </TargetView>
-                      {pulsing && <HitPulse key={pulsing.id} at={inView(pulsing)} markScale={1 / z} onEnd={pulse.end} />}
+                      {pulsing && !resetting && <HitPulse key={pulsing.id} at={inView(pulsing)} markScale={1 / z} onEnd={pulse.end} />}
                     </>
                   )}
                 </Zoomable>
                 {quick.visible && (
                   <QuickButtons
                     canUndo={log.past.length > 0}
+                    pressable={quick.pressable}
+                    onTouch={quick.show}
                     onAdd={() => {
                       deselect();
                       setMode('add');
@@ -266,7 +268,6 @@ export default function LiveScreen() {
                     onUndo={() => {
                       dispatch({ type: 'undone' });
                       deselect();
-                      quick.show();
                     }}
                   />
                 )}
@@ -310,7 +311,13 @@ export default function LiveScreen() {
       )}
       {layers.menu && (
         <>
-          <Pressable accessibilityLabel="Close menu" onPress={() => setLayers(NO_LAYERS)} style={StyleSheet.absoluteFill} />
+          {/* The menu button does the same for a screen reader. */}
+          <Pressable
+            accessible={false}
+            importantForAccessibility="no"
+            onPress={() => setLayers(NO_LAYERS)}
+            style={StyleSheet.absoluteFill}
+          />
           {/* Out of the way while a popup is open, and back when it closes. */}
           {!layers.popup && (
             <View style={[styles.menu, { bottom: aboveButton }]}>

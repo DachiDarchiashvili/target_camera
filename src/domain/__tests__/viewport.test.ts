@@ -87,22 +87,28 @@ describe('viewport', () => {
 
   describe('following a new hit', () => {
     const near = { zoom: 3, x: 0, y: 0 };
-    const corner = { x: 10, y: 10 };
-    const middle = { x: 150, y: 150 };
-    const none = { last: null, missed: null };
+    const corner = { id: 1, x: 10, y: 10 };
+    const middle = { id: 1, x: 150, y: 150 };
+    const none = { last: null, missed: false };
 
     it('reports one that arrives off screen until it has been seen', () => {
       const missed = follow(none, corner, near, content, view);
-      expect(missed.missed).toEqual(corner);
+      expect(missed.missed).toBe(true);
       expect(follow(missed, { ...corner }, near, content, view)).toBe(missed);
       const seen = follow(missed, corner, HOME, content, view);
-      expect(seen.missed).toBeNull();
+      expect(seen.missed).toBe(false);
       expect(follow(seen, corner, near, content, view)).toBe(seen);
     });
 
     it('does not report one that arrives on screen', () => {
-      expect(follow(none, middle, near, content, view).missed).toBeNull();
-      expect(follow(none, { x: 300, y: 300 }, HOME, content, view).missed).toBeNull();
+      expect(follow(none, middle, near, content, view).missed).toBe(false);
+      expect(follow(none, { id: 1, x: 300, y: 300 }, HOME, content, view).missed).toBe(false);
+    });
+
+    it('does not report a known one that is moved off screen, but does report the next', () => {
+      const seen = follow(none, middle, near, content, view);
+      expect(follow(seen, corner, near, content, view)).toBe(seen);
+      expect(follow(seen, { ...corner, id: 2 }, near, content, view).missed).toBe(true);
     });
 
     it('forgets one that is taken away', () => {

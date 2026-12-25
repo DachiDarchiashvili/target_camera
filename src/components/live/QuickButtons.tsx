@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts } from '@/constants/theme';
-import { QUICK_MS, quickVisible } from '@/domain/quickButtons';
+import { QUICK_MS, quickPressable, quickVisible } from '@/domain/quickButtons';
+import { DOUBLE_TAP_MS } from '@/domain/viewport';
 import { useScreenReader } from '@/hooks/useScreenReader';
 
 import { Icon, type IconName } from './Icon';
@@ -11,6 +12,8 @@ import { Icon, type IconName } from './Icon';
 export function useQuickButtons(busy: boolean) {
   const screenReader = useScreenReader();
   const [tappedAt, setTappedAt] = useState<number | null>(null);
+  /** When a tap last made them appear, rather than stay. */
+  const [shownAt, setShownAt] = useState<number | null>(null);
   const [now, setNow] = useState(0);
   const [held, setHeld] = useState(false);
 
@@ -19,10 +22,19 @@ export function useQuickButtons(busy: boolean) {
     const timer = setTimeout(() => setNow(tappedAt + QUICK_MS), QUICK_MS);
     return () => clearTimeout(timer);
   }, [tappedAt, held]);
+  useEffect(() => {
+    if (shownAt === null) return;
+    const end = shownAt + DOUBLE_TAP_MS;
+    const timer = setTimeout(() => setNow((n) => Math.max(n, end)), DOUBLE_TAP_MS);
+    return () => clearTimeout(timer);
+  }, [shownAt]);
+
+  const visible = quickVisible({ tappedAt, now, busy, screenReader });
 
   /** Shows them, or keeps them for another while. */
   const show = () => {
     const time = Date.now();
+    if (!visible) setShownAt(time);
     setTappedAt(time);
     setNow(time);
   };
@@ -31,15 +43,23 @@ export function useQuickButtons(busy: boolean) {
     setHeld(on);
     if (quickVisible({ tappedAt, now, busy: false, screenReader: false })) show();
   };
-  return { visible: quickVisible({ tappedAt, now, busy, screenReader }), show, touch };
+  return { visible, pressable: quickPressable({ shownAt, now, screenReader }), show, touch };
 }
 
-type Props = { canUndo: boolean; onAdd: () => void; onUndo: () => void };
+type Props = {
+  canUndo: boolean;
+  /** False lets touches through to the target. */
+  pressable: boolean;
+  /** A finger touches either button, dimmed or not. */
+  onTouch: () => void;
+  onAdd: () => void;
+  onUndo: () => void;
+};
 
 /** Add hit over Undo, at the middle of the right edge of the target. Place beside a Zoomable, not in it. */
-export function QuickButtons({ canUndo, onAdd, onUndo }: Props) {
+export function QuickButtons({ canUndo, pressable, onTouch, onAdd, onUndo }: Props) {
   return (
-    <View pointerEvents="box-none" style={styles.column}>
+    <View pointerEvents={pressable ? 'box-none' : 'none'} onTouchStart={onTouch} style={styles.column}>
       <Quick icon="add" label="Add hit" onPress={onAdd} />
       <Quick icon="undo" label="Undo" disabled={!canUndo} onPress={onUndo} />
     </View>

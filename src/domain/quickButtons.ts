@@ -1,3 +1,5 @@
+import { DOUBLE_TAP_MS } from './viewport';
+
 export const QUICK_MS = 4000;
 
 /**
@@ -14,3 +16,10 @@ export function quickVisible(s: {
   if (s.screenReader) return true;
   return s.tappedAt !== null && s.now - s.tappedAt < QUICK_MS;
 }
+
+/**
+ * Whether they take presses. Not at first after a tap made them appear at `shownAt`: the second tap
+ * of a double tap may land on them and is meant for the target.
+ */
+export const quickPressable = (s: { shownAt: number | null; now: number; screenReader: boolean }): boolean =>
+  s.screenReader || s.shownAt === null || s.now - s.shownAt >= DOUBLE_TAP_MS;

@@ -25,6 +25,7 @@ import {
   toggleZoom,
   type Pose,
   type Tap,
+  type Watched,
 } from '@/domain/viewport';
 
 import { Detail } from './DetailSvg';
@@ -66,8 +67,8 @@ type Props = {
   onInteracting?: (on: boolean) => void;
   /** The zoom at rest: once when mounted, then each time it changes. Not every step of a pinch. */
   onZoom?: (zoom: number) => void;
-  /** A point in content coordinates to call attention to if it arrives outside the visible part. */
-  watch?: Point | null;
+  /** A point to call attention to if it arrives outside the visible part. */
+  watch?: Watched | null;
   /** Draws the picture at `content` size. Gets the zoom at rest, not every step of a pinch. */
   children: (zoom: number) => ReactNode;
   ref?: Ref<ZoomHandle>;
@@ -78,7 +79,7 @@ export function Zoomable({ view, content, label, onTap, onTapBeside, onDoubleTap
   const [moved, setMoved] = useState<Pose>(HOME);
   const [pinching, setPinching] = useState(false);
   const [restZoom, setRestZoom] = useState(1);
-  const [watched, setWatched] = useState({ last: watch, missed: null as Point | null });
+  const [watched, setWatched] = useState({ last: watch?.id ?? null, missed: false });
   const picture = useRef<ComponentRef<typeof View>>(null);
   const lastTap = useRef<Tap | null>(null);
   /** Whether the current touch has had a second finger, which makes it something other than a tap. */
