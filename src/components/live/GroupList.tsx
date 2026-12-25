@@ -7,23 +7,25 @@ import { describeCorrection } from '@/domain/sightText';
 type Row = ReturnType<typeof groupCorrections>[number];
 
 /** Every group with its size and sight correction, newest first. */
-export function GroupList({ rows, perGroup, click }: { rows: Row[]; perGroup: number; click: ClickValue }) {
+export function GroupList({ rows, click }: { rows: Row[]; click: ClickValue }) {
   if (rows.length === 0) return <Text style={styles.empty}>No hits yet. Shoot when the range is clear.</Text>;
   return [...rows]
     .reverse()
-    .map((row, i) => <GroupCard key={row.group.number} row={row} newest={i === 0 && !row.group.cut} perGroup={perGroup} click={click} />);
+    .map((row, i) => <GroupCard key={row.group.number} row={row} newest={i === 0 && !row.group.cut} click={click} />);
 }
 
-type CardProps = { row: Row; newest: boolean; perGroup: number; click: ClickValue };
+type CardProps = { row: Row; newest: boolean; click: ClickValue };
 
-function GroupCard({ row: { group, correction }, newest, perGroup, click }: CardProps) {
+function GroupCard({ row: { group, correction }, newest, click }: CardProps) {
   const text = correction && describeCorrection(correction, click);
   return (
     <View style={[styles.group, newest && styles.newest]}>
       <View style={styles.top}>
         <View>
           <Text style={[styles.name, newest && styles.newestName]}>Group {group.number}</Text>
-          <Text style={styles.small}>{group.hits.length} of {perGroup} shots</Text>
+          <Text style={styles.small}>
+            {group.cut ? `${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'}` : `${group.hits.length} of ${group.size} shots`}
+          </Text>
         </View>
         <View style={styles.size}>
           <Text style={styles.moa}>{group.moa === null ? '—' : `${group.moa.toFixed(2)} MOA`}</Text>
@@ -33,7 +35,7 @@ function GroupCard({ row: { group, correction }, newest, perGroup, click }: Card
       {text && (
         <View style={styles.correction}>
           <Text style={styles.small}>
-            {group.hits.length < perGroup && !group.cut ? 'So far: ' : ''}{text.miss}
+            {group.hits.length < group.size && !group.cut ? 'So far: ' : ''}{text.miss}
           </Text>
           <Text style={styles.small}>{text.angle}</Text>
           <Text style={styles.adjust}>{text.adjust}</Text>

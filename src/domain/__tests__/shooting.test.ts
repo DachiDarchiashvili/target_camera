@@ -76,9 +76,9 @@ describe('groups', () => {
   });
 
   it('corrects from the newest full group, else the newest group', () => {
-    expect(sightGroup(groupHits(three.hits, 2, 200), 2)!.number).toBe(1);
-    expect(sightGroup(groupHits(three.hits, 5, 200), 5)!.number).toBe(1);
-    expect(sightGroup([], 5)).toBeUndefined();
+    expect(sightGroup(groupHits(three.hits, 2, 200))!.number).toBe(1);
+    expect(sightGroup(groupHits(three.hits, 5, 200))!.number).toBe(1);
+    expect(sightGroup([])).toBeUndefined();
   });
 });
 

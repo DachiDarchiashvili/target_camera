@@ -3,7 +3,8 @@ import { frameToTarget, targetCentre, type Calibration } from '@/domain/calibrat
 import { applyHomography, type Point } from '@/domain/geometry';
 import { addHit, deleteHit, emptyLog, moveHit, reorderHit, undo, type HitLog } from '@/domain/hits';
 import { sessionLabel, type SessionRecord, type ShotString } from '@/domain/session';
-import { aimBreaks, aimPlan, carryAim, DEFAULT_CLICK, setAim, type AimMark, type ClickValue } from '@/domain/sight';
+import { carryAim, DEFAULT_CLICK, setAim, type AimMark, type ClickValue } from '@/domain/sight';
+import { changeGroupSize, splitFor, type SizeMark } from '@/domain/split';
 
 export type Setup = { distanceM: number; caliberId: CaliberId; customMm: number | null };
 
@@ -17,6 +18,8 @@ export type AppState = {
   /** Strings already cleared from the board. */
   strings: ShotString[];
   perGroup: number;
+  /** Which shots on the target were grouped at which size, once it has changed. */
+  sizeMarks: SizeMark[];
   /** Where the shooter aims, from which shot on, in target millimetres. Empty means the target centre. */
   aims: AimMark[];
   click: ClickValue;
@@ -39,6 +42,7 @@ export const initialState: AppState = {
   log: emptyLog,
   strings: [],
   perGroup: 5,
+  sizeMarks: [],
   aims: [],
   click: DEFAULT_CLICK,
   lastGroupOnly: false,
@@ -74,14 +78,17 @@ export type Action =
   /** Saves this run as a finished session, then forgets the setup and calibration. */
   | { type: 'setupReset'; id: string; now: string; imageUri: string | null };
 
-const liveString = ({ calibration, log, aims }: AppState): ShotString[] => {
+const liveString = ({ calibration, log, aims, sizeMarks }: AppState): ShotString[] => {
   if (!calibration || !log.hits.length) return [];
-  const breaks = aimBreaks(aimPlan(aims, log.hits)).filter((b) => b > 0 && b < log.hits.length);
+  const split = splitFor(log.hits, aims, sizeMarks);
+  const breaks = split.breaks!.filter((b) => b > 0 && b < log.hits.length);
+  const sizes = split.sizes!.filter((e) => e.fromShot < log.hits.length);
   return [
     {
       target: { width: calibration.widthCm * 10, height: calibration.heightCm * 10 },
       hits: log.hits,
       ...(breaks.length && { breaks }),
+      ...(sizes.length && { sizes }),
     },
   ];
 };
@@ -95,6 +102,7 @@ const clearBoard = (state: AppState): AppState => ({
   log: emptyLog,
   detectedId: null,
   aims: carryAim(state.aims),
+  sizeMarks: [],
   paper: state.paper + 1,
 });
 
@@ -130,8 +138,18 @@ export function reducer(state: AppState, action: Action): AppState {
       return withLog(undo(state.log));
     case 'cleared':
       return clearBoard(state);
-    case 'perGroupChanged':
-      return { ...state, perGroup: Math.max(2, Math.min(20, action.perGroup)) };
+    case 'perGroupChanged': {
+      const perGroup = Math.max(2, Math.min(20, action.perGroup));
+      if (perGroup === state.perGroup) return state;
+      const { aims, log, sizeMarks: marks } = state;
+      return {
+        ...state,
+        perGroup,
+        sizeMarks: changeGroupSize({ marks, aims, hits: log.hits, nextId: log.nextId, from: state.perGroup, to: perGroup }),
+        // Targets already cleared keep the size they were shot with.
+        strings: state.strings.map((s) => (s.sizes ? s : { ...s, sizes: [{ fromShot: 0, perGroup: state.perGroup }] })),
+      };
+    }
     case 'aimSet': {
       if (!state.calibration) return state;
       const centre = targetCentre(state.calibration);
@@ -175,6 +193,7 @@ export function reducer(state: AppState, action: Action): AppState {
         detectedId: null,
         strings: [],
         aims: [],
+        sizeMarks: [],
         notes: '',
       };
   }

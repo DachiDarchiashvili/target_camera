@@ -18,6 +18,7 @@ import { later } from '@/timers';
 
 import { emptyLog } from '@/domain/hits';
 import { aimPlan } from '@/domain/sight';
+import { sizePlan } from '@/domain/split';
 import { initialState, reducer, type Action, type AppState } from './reducer';
 
 type Store = {
@@ -74,7 +75,7 @@ function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode })
   useEffect(() => () => camera.dispose(), [camera]);
 
   // Keep the file Biallistics reads up to date. Waits a moment so a burst of changes is saved once.
-  const { setup, calibration, log, perGroup, aims } = state;
+  const { setup, calibration, log, perGroup, aims, sizeMarks } = state;
   useEffect(() => {
     const native = cameraNative;
     if (!native) return;
@@ -85,12 +86,13 @@ function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode })
         hits: log.hits,
         perGroup,
         aims: aimPlan(aims, log.hits),
+        sizes: sizePlan(sizeMarks, log.hits),
         now: new Date(),
       });
       native.publishState(JSON.stringify(snapshot)).catch(() => {});
     }, PUBLISH_MS);
     return cancel;
-  }, [setup, calibration, log.hits, perGroup, aims]);
+  }, [setup, calibration, log.hits, perGroup, aims, sizeMarks]);
 
   const { unreadable } = loaded;
   const storageFailed = unreadable.settings || unreadable.run;
@@ -110,10 +112,10 @@ function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode })
   useEffect(() => {
     if (unreadable.run) return;
     const cancel = later(() => {
-      saveRun({ hits: log.hits, nextId: log.nextId, strings, aims, notes, history }).catch(() => {});
+      saveRun({ hits: log.hits, nextId: log.nextId, strings, aims, sizeMarks, notes, history }).catch(() => {});
     }, SAVE_MS);
     return cancel;
-  }, [unreadable, log.hits, log.nextId, strings, aims, notes, history]);
+  }, [unreadable, log.hits, log.nextId, strings, aims, sizeMarks, notes, history]);
 
   return <StoreContext value={{ state, dispatch, camera, storageFailed }}>{children}</StoreContext>;
 }

@@ -8,6 +8,7 @@ const run: SavedRun = {
   nextId: 4,
   strings: [{ target, hits: [{ id: 1, x: 5, y: 5 }] }],
   aims: [{ fromId: 0, point: { x: 200, y: 180 } }],
+  sizeMarks: [{ fromId: 0, perGroup: 3 }],
   notes: 'windy',
   history: [
     {

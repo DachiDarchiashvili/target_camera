@@ -15,7 +15,8 @@ import { targetCentre } from '@/domain/calibration';
 import type { Point } from '@/domain/geometry';
 import { groupHits, sightGroup } from '@/domain/grouping';
 import { LIVE_MARGIN, longestSide } from '@/domain/liveLayout';
-import { aimBreaks, aimForShot, aimPlan, sightCorrection } from '@/domain/sight';
+import { aimForShot, aimPlan, sightCorrection } from '@/domain/sight';
+import { splitFor } from '@/domain/split';
 import { describeCorrection } from '@/domain/sightText';
 import { useHeldTap } from '@/hooks/useHeldTap';
 import { useAppStore } from '@/store/AppStore';
@@ -37,12 +38,12 @@ export default function SightScreen() {
   const { photo } = useLocalSearchParams<{ photo?: string }>();
   const [tab, setTab] = useState<Tab>('correction');
   const heldTap = useHeldTap();
-  const { setup, calibration, log, perGroup, aims, click } = state;
+  const { setup, calibration, log, perGroup, aims, click, sizeMarks } = state;
   if (!setup || !calibration) return <Redirect href="/" />;
 
   const source = photo ? 'Frozen camera frame' : camera.scene ? 'Simulated' : 'No picture';
   const plan = aimPlan(aims, log.hits);
-  const group = sightGroup(groupHits(log.hits, perGroup, setup.distanceM, aimBreaks(plan)), perGroup);
+  const group = sightGroup(groupHits(log.hits, perGroup, setup.distanceM, splitFor(log.hits, aims, sizeMarks)));
   const subtitle = group
     ? `Group ${group.number} · ${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'} · ${setup.distanceM} m · ${source}`
     : `${setup.distanceM} m · ${source}`;

@@ -1,10 +1,12 @@
+import type { SizeEntry } from './grouping';
 import type { Hit } from './hits';
 import type { SessionRecord, ShotString } from './session';
 import type { AimMark } from './sight';
+import type { SizeMark } from './split';
 import type { AppState } from '@/store/reducer';
 
 /** The shots and notes kept between runs, so a restart or a crash loses nothing. */
-export type SavedRun = Pick<AppState, 'strings' | 'aims' | 'notes' | 'history'> & {
+export type SavedRun = Pick<AppState, 'strings' | 'aims' | 'sizeMarks' | 'notes' | 'history'> & {
   hits: Hit[];
   nextId: number;
 };
@@ -27,6 +29,14 @@ function parseHits(value: unknown): Hit[] | null {
   return hits;
 }
 
+/** A list of group sizes, each from the shot that `key` names. Unreadable entries are left out. */
+function parseSizes(value: unknown, key: 'fromShot' | 'fromId') {
+  const sizes = (Array.isArray(value) ? value : []).flatMap((e) =>
+    isObject(e) && num(e[key]) && num(e.perGroup) && e.perGroup >= 2 ? [{ [key]: e[key], perGroup: e.perGroup }] : [],
+  );
+  return sizes.length ? { sizes } : {};
+}
+
 function parseStrings(value: unknown): ShotString[] | null {
   if (!Array.isArray(value)) return null;
   const strings: ShotString[] = [];
@@ -39,6 +49,7 @@ function parseStrings(value: unknown): ShotString[] | null {
       target: { width: s.target.width, height: s.target.height },
       hits,
       ...(breaks.length && { breaks }),
+      ...(parseSizes(s.sizes, 'fromShot') as { sizes?: SizeEntry[] }),
     });
   }
   return strings;
@@ -97,6 +108,9 @@ export function parseRun(text: string | null): Partial<SavedRun> {
   const hits = parseHits(raw.hits);
   const aims = parseAims(raw.aims, hits ?? [], num(raw.nextId) ? raw.nextId : 1);
   if (aims) out.aims = aims;
+  if (Array.isArray(raw.sizeMarks)) {
+    out.sizeMarks = (parseSizes(raw.sizeMarks, 'fromId') as { sizes?: SizeMark[] }).sizes ?? [];
+  }
   if (hits && num(raw.nextId) && raw.nextId > Math.max(0, ...hits.map((h) => h.id))) {
     out.hits = hits;
     out.nextId = raw.nextId;

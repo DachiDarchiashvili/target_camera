@@ -1,7 +1,7 @@
 import { bulletMm, caliberName, type CaliberId } from './calibers';
 import { targetCentre, type Calibration } from './calibration';
 import type { Point } from './geometry';
-import { groupHits, MM_PER_MOA_PER_M } from './grouping';
+import { groupHits, MM_PER_MOA_PER_M, type SizeEntry } from './grouping';
 import type { Hit } from './hits';
 import { aimBreaks, aimForShot, type AimEntry } from './sight';
 
@@ -48,6 +48,7 @@ type Input = {
   hits: Hit[];
   perGroup: number;
   aims: AimEntry[];
+  sizes?: SizeEntry[];
   now: Date;
 };
 
@@ -58,6 +59,7 @@ export function handoffSnapshot({
   hits,
   perGroup,
   aims,
+  sizes,
   now,
 }: Input): Snapshot {
   const updatedAt = now.toISOString();
@@ -66,7 +68,7 @@ export function handoffSnapshot({
   const widthMm = calibration.widthCm * 10;
   const heightMm = calibration.heightCm * 10;
   const centre = targetCentre(calibration);
-  const group = groupHits(hits, perGroup, setup.distanceM, aimBreaks(aims)).at(-1);
+  const group = groupHits(hits, perGroup, setup.distanceM, { breaks: aimBreaks(aims), sizes }).at(-1);
   const aim = aimForShot(aims, group ? group.start : hits.length, centre);
 
   const located = (p: Point): Located => {
@@ -100,8 +102,8 @@ export function handoffSnapshot({
       ? {
           number: group.number,
           shotCount: group.hits.length,
-          perGroup,
-          complete: group.hits.length === perGroup,
+          perGroup: group.size,
+          complete: group.hits.length === group.size,
           centre: located(group.centre),
           sizeMm: group.sizeMm,
           moa: group.moa,

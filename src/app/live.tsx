@@ -26,7 +26,8 @@ import { groupHits, highlighted } from '@/domain/grouping';
 import { pickHit } from '@/domain/hits';
 import { anyOpen, closeTop, NO_LAYERS } from '@/domain/liveLayers';
 import { LIVE_MARGIN, longestSide, targetWindow } from '@/domain/liveLayout';
-import { aimBreaks, aimForShot, aimPlan, groupCorrections } from '@/domain/sight';
+import { aimForShot, aimPlan, groupCorrections } from '@/domain/sight';
+import { splitFor } from '@/domain/split';
 import { ZOOM_PIXELS } from '@/domain/viewport';
 import { useCapture } from '@/hooks/useCapture';
 import { useHeldTap } from '@/hooks/useHeldTap';
@@ -59,11 +60,12 @@ export default function LiveScreen() {
   // A tap that adds or moves a hit.
   const heldTap = useHeldTap();
 
-  const { setup, calibration, log, perGroup, aims, click, lastGroupOnly, detectedId, hitEffect } = state;
+  const { setup, calibration, log, perGroup, aims, click, lastGroupOnly, detectedId, hitEffect, sizeMarks } = state;
   const hits = log.hits;
   // What gets a red marker on the video; groups and holes on the paper are unaffected.
   const plan = aimPlan(aims, hits);
-  const shown = highlighted(hits, perGroup, lastGroupOnly, aimBreaks(plan));
+  const split = splitFor(hits, aims, sizeMarks);
+  const shown = highlighted(hits, perGroup, lastGroupOnly, split);
   // A selected hit can disappear through undo or clear, or by no longer being highlighted.
   const hit = shown.hits.find((h) => h.id === selectedId) ?? null;
   const index = hits.findIndex((h) => h.id === hit?.id);
@@ -104,7 +106,7 @@ export default function LiveScreen() {
 
   const centre = targetCentre(calibration);
   // Each group is measured against the aim that was set before it was shot.
-  const groups = groupHits(hits, perGroup, setup.distanceM, aimBreaks(plan));
+  const groups = groupHits(hits, perGroup, setup.distanceM, split);
   const rows = groupCorrections(groups, plan, centre, setup.distanceM, click);
   // The aim in force for the next shot.
   const aimNow = aimForShot(plan, hits.length, centre);
@@ -276,7 +278,7 @@ export default function LiveScreen() {
             onRecalibrate={recalibrate}
             onRelearn={relearn}
           />
-          <GroupList rows={rows} perGroup={perGroup} click={click} />
+          <GroupList rows={rows} click={click} />
           {/* Lets the last card scroll clear of the menu button. */}
           <View style={styles.clearance} />
         </Screen>

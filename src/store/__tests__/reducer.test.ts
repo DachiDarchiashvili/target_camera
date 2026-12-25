@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { Calibration } from '@/domain/calibration';
 import { groupHits } from '@/domain/grouping';
-import { aimBreaks, aimPlan } from '@/domain/sight';
+import { aimPlan } from '@/domain/sight';
+import { splitFor } from '@/domain/split';
 import { currentSession, initialState, reducer, setupChangeAffectsShots, type Action } from '@/store/reducer';
 
 const cal: Calibration = {
@@ -29,7 +30,7 @@ const shot = (n: number): Action[] =>
 describe('aim points', () => {
   const plan = (s: ReturnType<typeof run>) => aimPlan(s.aims, s.log.hits).map((e) => e.fromShot);
   const groupSizes = (s: ReturnType<typeof run>) =>
-    groupHits(s.log.hits, s.perGroup, 200, aimBreaks(aimPlan(s.aims, s.log.hits))).map((g) => g.hits.length);
+    groupHits(s.log.hits, s.perGroup, 200, splitFor(s.log.hits, s.aims, s.sizeMarks)).map((g) => g.hits.length);
   const play = (...actions: Action[]) => actions.reduce(reducer, ready);
 
   it('aimSet before any shot applies from shot 0', () => {
@@ -85,15 +86,57 @@ describe('aim points', () => {
     expect(reducer(ready, { type: 'cleared' }).aims).toEqual([]);
   });
 
-  it('changing shots per group keeps the new group where the aim changed', () => {
-    const s = play(...shot(3), aimAt(9, 9), ...shot(3), { type: 'perGroupChanged', perGroup: 2 });
-    expect(groupSizes(s)).toEqual([2, 1, 2, 1]);
-  });
-
   it('keeps the click value, default 0.1 mrad', () => {
     expect(ready.click).toEqual({ unit: 'mrad', value: 0.1 });
     const s = reducer(ready, { type: 'clickSet', click: { unit: 'moa', value: 0.25 } });
     expect(s.click).toEqual({ unit: 'moa', value: 0.25 });
+  });
+});
+
+describe('changing the group size', () => {
+  const size = (perGroup: number): Action => ({ type: 'perGroupChanged', perGroup });
+  const play = (...actions: Action[]) => actions.reduce(reducer, ready);
+  const sizes = (...actions: Action[]) => {
+    const s = play(...actions);
+    return groupHits(s.log.hits, s.perGroup, 200, splitFor(s.log.hits, s.aims, s.sizeMarks)).map(
+      (g) => g.hits.length,
+    );
+  };
+
+  it('ends a group that already has that many shots or more', () => {
+    expect(sizes(...shot(4), size(3), ...shot(4))).toEqual([4, 3, 1]);
+    expect(sizes(...shot(3), size(3), ...shot(1))).toEqual([3, 1]);
+  });
+
+  it('lets a shorter group fill up to the new size', () => {
+    expect(sizes(...shot(3), size(4), ...shot(2))).toEqual([4, 1]);
+    expect(sizes(...shot(3), size(7), ...shot(5))).toEqual([7, 1]);
+  });
+
+  it('leaves finished groups as they were', () => {
+    expect(sizes(...shot(7), size(10))).toEqual([5, 2]);
+    expect(sizes(...shot(7), size(2), ...shot(3))).toEqual([5, 2, 2, 1]);
+    expect(sizes(...shot(5), size(10), ...shot(2))).toEqual([5, 2]);
+  });
+
+  it('counts only the final value of several presses', () => {
+    expect(sizes(...shot(3), size(4), size(3), size(2), size(3), size(4), size(5), ...shot(3))).toEqual([5, 1]);
+  });
+
+  it('keeps the groups through undo and a change of aim', () => {
+    expect(sizes(...shot(4), size(3), ...shot(1), { type: 'undone' }, ...shot(1))).toEqual([4, 1]);
+    expect(sizes(...shot(3), aimAt(9, 9), ...shot(3), size(2), ...shot(1))).toEqual([3, 3, 1]);
+  });
+
+  it('keeps the groups of cleared targets', () => {
+    const cleared = play(...shot(5), { type: 'cleared' }, size(3));
+    expect(cleared.strings[0].sizes).toEqual([{ fromShot: 0, perGroup: 5 }]);
+    const later = play(...shot(4), size(3), ...shot(1), { type: 'cleared' }, ...shot(1));
+    expect(later.strings[0].sizes).toEqual([
+      { fromShot: 0, perGroup: 5 },
+      { fromShot: 4, perGroup: 3 },
+    ]);
+    expect(later.sizeMarks).toEqual([]);
   });
 });
 

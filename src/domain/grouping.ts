@@ -12,7 +12,9 @@ export type Group = {
   /** The index of its first shot among all the shots. */
   start: number;
   hits: Hit[];
-  /** A new aim ended it before it was full. */
+  /** How many shots make it full. */
+  size: number;
+  /** A new aim or group size ended it before it was full. */
   cut: boolean;
   /** Widest centre-to-centre distance; null until there are two shots. */
   sizeMm: number | null;
@@ -20,15 +22,25 @@ export type Group = {
   centre: Point;
 };
 
-/** Where the group that starts at `start` ends: after `perGroup` shots, or at an earlier break. */
-const groupEnd = (start: number, perGroup: number, breaks: number[]) =>
-  Math.min(start + perGroup, ...breaks.filter((b) => b > start));
+/** From shot index `fromShot` on, groups hold `perGroup` shots. */
+export type SizeEntry = { fromShot: number; perGroup: number };
 
-/** Splits the shots into groups of `perGroup`; a shot index in `breaks` starts a new group early. */
-export function groupHits(hits: Hit[], perGroup: number, distanceM: number, breaks: number[] = []): Group[] {
+/** What makes groups differ from plain runs of one size: early starts, and sizes that changed. */
+export type Split = { breaks?: number[]; sizes?: SizeEntry[] };
+
+/** The size of the group that starts at `start`, and where it ends: when full, or at an earlier break. */
+function groupBounds(start: number, perGroup: number, { breaks = [], sizes = [] }: Split) {
+  const size = sizes.findLast((e) => e.fromShot <= start)?.perGroup ?? perGroup;
+  const starts = [...breaks, ...sizes.map((e) => e.fromShot)].filter((b) => b > start);
+  return { size, end: Math.min(start + size, ...starts) };
+}
+
+/** Splits the shots into groups of `perGroup`, or as `split` says where it differs. */
+export function groupHits(hits: Hit[], perGroup: number, distanceM: number, split: Split = {}): Group[] {
   const groups: Group[] = [];
-  for (let start = 0; start < hits.length; start = groupEnd(start, perGroup, breaks)) {
-    const end = groupEnd(start, perGroup, breaks);
+  let start = 0;
+  while (start < hits.length) {
+    const { size, end } = groupBounds(start, perGroup, split);
     const shots = hits.slice(start, end);
     const sizeMm =
       shots.length > 1 ? Math.max(...shots.flatMap((a) => shots.map((b) => distance(a, b)))) : null;
@@ -36,7 +48,9 @@ export function groupHits(hits: Hit[], perGroup: number, distanceM: number, brea
       number: groups.length + 1,
       start,
       hits: shots,
-      cut: end < start + perGroup && breaks.includes(end) && end <= hits.length,
+      size,
+      // Short of full and not waiting for more: something ended it here.
+      cut: end < start + size && end <= hits.length,
       sizeMm,
       moa: sizeMm === null ? null : moa(sizeMm, distanceM),
       centre: {
@@ -44,18 +58,18 @@ export function groupHits(hits: Hit[], perGroup: number, distanceM: number, brea
         y: shots.reduce((sum, h) => sum + h.y, 0) / shots.length,
       },
     });
+    start = end;
   }
   return groups;
 }
 
 /** The group sight correction works from: the newest full one, else the newest. */
-export const sightGroup = (groups: Group[], perGroup: number): Group | undefined =>
-  groups.findLast((g) => g.hits.length === perGroup) ?? groups.at(-1);
+export const sightGroup = (groups: Group[]): Group | undefined =>
+  groups.findLast((g) => g.hits.length === g.size) ?? groups.at(-1);
 
 /** The hits to highlight on the video, and the number of the first one. Holes stay on the paper either way. */
-export function highlighted(hits: Hit[], perGroup: number, lastGroupOnly: boolean, breaks: number[] = []) {
+export function highlighted(hits: Hit[], perGroup: number, lastGroupOnly: boolean, split: Split = {}) {
   if (!lastGroupOnly || hits.length === 0) return { hits, firstNumber: 1 };
-  let start = 0;
-  while (groupEnd(start, perGroup, breaks) < hits.length) start = groupEnd(start, perGroup, breaks);
+  const { start } = groupHits(hits, perGroup, 1, split).at(-1)!;
   return { hits: hits.slice(start), firstNumber: start + 1 };
 }

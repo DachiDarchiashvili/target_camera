@@ -1,10 +1,13 @@
 import type { Size } from './geometry';
-import { groupHits } from './grouping';
+import { groupHits, type SizeEntry } from './grouping';
 import type { Hit } from './hits';
 
 /** One run of shots between clears, with the target it was shot on (mm). */
-/** `breaks` are the shot indexes where a new aim started a new group. */
-export type ShotString = { hits: Hit[]; target: Size; breaks?: number[] };
+/**
+ * `breaks` are the shot indexes where a new aim started a new group. `sizes` are the group sizes it was
+ * shot with, when they are not simply the session's.
+ */
+export type ShotString = { hits: Hit[]; target: Size; breaks?: number[]; sizes?: SizeEntry[] };
 
 export type SessionRecord = {
   id: string;
@@ -31,7 +34,7 @@ export const shotCount = (s: SessionRecord): number =>
 /** Smallest group in MOA, grouping each string on its own; null if none has two shots. */
 export function bestMoa(s: SessionRecord, perGroup: number): number | null {
   const values = s.strings.flatMap((string) =>
-    groupHits(string.hits, perGroup, s.distanceM, string.breaks).flatMap((g) => (g.moa === null ? [] : [g.moa])),
+    groupHits(string.hits, perGroup, s.distanceM, string).flatMap((g) => (g.moa === null ? [] : [g.moa])),
   );
   return values.length ? Math.min(...values) : null;
 }

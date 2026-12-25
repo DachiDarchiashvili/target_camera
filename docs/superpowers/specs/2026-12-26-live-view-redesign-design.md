@@ -134,6 +134,10 @@ The existing Sight screen, renamed, with two tabs. Aim leaves the live view.
 
 The live view still draws the aim cross.
 
+**Group size changes:** finished groups stay as they were. The newest group also stays if it already
+has as many shots as the new size, or more, and the next shot starts a new group; otherwise it fills
+up to the new size.
+
 ## Zooming elsewhere
 
 | Where | Zoom |

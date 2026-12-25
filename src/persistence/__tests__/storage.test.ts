@@ -20,7 +20,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: async () => null, setItemAsync: async () => {} }));
 
-const run = { hits: [{ id: 1, x: 1, y: 2 }], nextId: 2, strings: [], aims: [], notes: 'windy', history: [] };
+const run = { hits: [{ id: 1, x: 1, y: 2 }], nextId: 2, strings: [], aims: [], sizeMarks: [], notes: 'windy', history: [] };
 
 beforeEach(() => {
   store.values = {};
