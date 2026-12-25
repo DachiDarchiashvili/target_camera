@@ -5,6 +5,19 @@
 Product requirements are in [docs/requirements.md](docs/requirements.md). Read them before
 designing or building a feature.
 
+## Design
+
+The app's design is the
+[Target Camera app design](https://claude.ai/artifact/4XyDgcuJci8D9BRirhA1iD) canvas (private
+to its owner). Each screen is one file in it, `project/<Name>.dc.html`; list the canvas's files
+and read them there instead of opening the link as a web page.
+
+Keep the two attached:
+
+- Before changing a screen, read its board on the canvas.
+- A design change goes on the canvas first, then into the code.
+- A screen change made only in code goes back onto the canvas in the same piece of work.
+
 ## Target platform
 
 This is an **Android-only** Expo app. Do not implement iOS-only or web-only features.
