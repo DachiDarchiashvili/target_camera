@@ -1,4 +1,4 @@
-import { memo, useCallback, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode, type Ref, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode, type Ref, type RefObject } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   GestureDetector,
@@ -39,7 +39,10 @@ const TAP_MS = 10_000;
 export type ZoomHandle = {
   /** Shows the whole picture again. */
   reset(): void;
-  /** The whole picture without zoom or chips, for capturing. */
+  /**
+   * The picture without the chips, for capturing. Call reset() and let it redraw first: marks are
+   * drawn for the current zoom, so a capture taken while zoomed in shows them tiny.
+   */
   content: RefObject<ComponentRef<typeof View> | null>;
 };
 
@@ -55,6 +58,8 @@ type Props = {
   onTouch?: () => void;
   /** True from the first finger down until the last one is up. Turn page scrolling off meanwhile. */
   onInteracting?: (on: boolean) => void;
+  /** The zoom at rest: once when mounted, then each time it changes. Not every step of a pinch. */
+  onZoom?: (zoom: number) => void;
   /** A point in content coordinates to call attention to if it arrives outside the visible part. */
   watch?: Point | null;
   /** Draws the picture at `content` size. Gets the zoom at rest, not every step of a pinch. */
@@ -63,7 +68,7 @@ type Props = {
 };
 
 /** A picture to pinch, drag and double tap. Zoom and position hold while its children change. */
-export function Zoomable({ view, content, label, onTap, onTouch, onInteracting, watch = null, children, ref }: Props) {
+export function Zoomable({ view, content, label, onTap, onTouch, onInteracting, onZoom, watch = null, children, ref }: Props) {
   const [moved, setMoved] = useState<Pose>(HOME);
   const [pinching, setPinching] = useState(false);
   const [restZoom, setRestZoom] = useState(1);
@@ -77,6 +82,9 @@ export function Zoomable({ view, content, label, onTap, onTouch, onInteracting, 
   const pose = clampPose(moved, content, view);
 
   if (!pinching && restZoom !== pose.zoom) setRestZoom(pose.zoom);
+  const reportZoom = useEffectEvent((zoom: number) => onZoom?.(zoom));
+  useEffect(() => reportZoom(restZoom), [restZoom]);
+
   const followed = follow(watched, watch, pose, content, view);
   if (followed !== watched) setWatched(followed);
 
@@ -90,6 +98,8 @@ export function Zoomable({ view, content, label, onTap, onTouch, onInteracting, 
   // Pan begins with the first finger and finalizes with the last, whether or not it became a drag.
   const pan = usePanGesture({
     runOnJS: true,
+    // Follow the middle of the fingers. Android otherwise follows one, and the picture slides in a pinch.
+    averageTouches: true,
     onBegin: () => {
       twoFingers.current = false;
       onInteracting?.(true);
