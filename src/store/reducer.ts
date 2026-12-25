@@ -7,6 +7,9 @@ import { carryAim, DEFAULT_CLICK, nextAimShot, setAim, type AimEntry, type Click
 
 export type Setup = { distanceM: number; caliberId: CaliberId; customMm: number | null };
 
+/** How a detected hit is announced. */
+export type HitEffect = 'off' | 'visual' | 'audio';
+
 export type AppState = {
   setup: Setup | null;
   calibration: Calibration | null;
@@ -19,6 +22,10 @@ export type AppState = {
   click: ClickValue;
   /** Highlight only the newest group on the video; older holes stay on the paper unmarked. */
   lastGroupOnly: boolean;
+  hitEffect: HitEffect;
+  streamAudio: boolean;
+  /** The newest hit that detection put on the board, while it is still there. Not saved. */
+  detectedId: number | null;
   /** Goes up whenever the paper may have changed, so detection takes a new reference picture. */
   paper: number;
   notes: string;
@@ -35,6 +42,9 @@ export const initialState: AppState = {
   aims: [],
   click: DEFAULT_CLICK,
   lastGroupOnly: false,
+  hitEffect: 'visual',
+  streamAudio: false,
+  detectedId: null,
   paper: 0,
   notes: '',
   history: [],
@@ -44,7 +54,8 @@ export type Action =
   | { type: 'setupSaved'; setup: Setup }
   | { type: 'calibrated'; calibration: Calibration }
   | { type: 'hitDetected'; framePoint: Point }
-  | { type: 'hitAdded'; point: Point }
+  /** `detected` marks a hit found by detection rather than placed by hand. */
+  | { type: 'hitAdded'; point: Point; detected?: boolean }
   | { type: 'hitMoved'; id: number; point: Point }
   | { type: 'hitDeleted'; id: number }
   | { type: 'hitReordered'; id: number; step: -1 | 1 }
@@ -54,6 +65,8 @@ export type Action =
   | { type: 'aimSet'; point: Point }
   | { type: 'clickSet'; click: ClickValue }
   | { type: 'lastGroupOnlySet'; value: boolean }
+  | { type: 'hitEffectSet'; value: HitEffect }
+  | { type: 'streamAudioSet'; value: boolean }
   | { type: 'notesChanged'; notes: string }
   /** Saves this run as a finished session and starts a new one. `now` is an ISO time. */
   | { type: 'sessionFinished'; id: string; now: string; imageUri: string | null }
@@ -76,12 +89,21 @@ const clearBoard = (state: AppState): AppState => ({
   ...state,
   strings: shotStrings(state),
   log: emptyLog,
+  detectedId: null,
   aims: carryAim(state.aims),
   paper: state.paper + 1,
 });
 
 export function reducer(state: AppState, action: Action): AppState {
-  const withLog = (log: HitLog) => ({ ...state, log });
+  const withLog = (log: HitLog): AppState => ({
+    ...state,
+    log,
+    detectedId: log.hits.some((h) => h.id === state.detectedId) ? state.detectedId : null,
+  });
+  const withDetected = (point: Point): AppState => ({
+    ...withLog(addHit(state.log, point)),
+    detectedId: state.log.nextId,
+  });
   switch (action.type) {
     case 'setupSaved':
       return { ...state, setup: action.setup };
@@ -90,10 +112,10 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'hitDetected': {
       if (!state.calibration) return state;
       const point = applyHomography(frameToTarget(state.calibration), action.framePoint);
-      return withLog(addHit(state.log, point));
+      return withDetected(point);
     }
     case 'hitAdded':
-      return withLog(addHit(state.log, action.point));
+      return action.detected ? withDetected(action.point) : withLog(addHit(state.log, action.point));
     case 'hitMoved':
       return withLog(moveHit(state.log, action.id, action.point));
     case 'hitDeleted':
@@ -115,6 +137,10 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, click: action.click };
     case 'lastGroupOnlySet':
       return { ...state, lastGroupOnly: action.value };
+    case 'hitEffectSet':
+      return { ...state, hitEffect: action.value };
+    case 'streamAudioSet':
+      return { ...state, streamAudio: action.value };
     case 'notesChanged':
       return { ...state, notes: action.notes };
     case 'sessionFinished': {

@@ -197,3 +197,51 @@ describe('app state', () => {
     expect(reducer(done, { type: 'sessionDeleted', id: 'a' }).history).toEqual([]);
   });
 });
+
+describe('hit effect and stream audio settings', () => {
+  it('shows hits without sound at first', () => {
+    expect(ready.hitEffect).toBe('visual');
+    expect(ready.streamAudio).toBe(false);
+  });
+
+  it('can be changed, and survive clearing the board', () => {
+    const s = [
+      { type: 'hitEffectSet', value: 'audio' } as Action,
+      { type: 'streamAudioSet', value: true } as Action,
+      { type: 'cleared' } as Action,
+    ].reduce(reducer, ready);
+    expect(s.hitEffect).toBe('audio');
+    expect(s.streamAudio).toBe(true);
+  });
+});
+
+describe('detected hit', () => {
+  const point = { x: 1, y: 1 };
+  const found = reducer(ready, { type: 'hitAdded', point, detected: true });
+
+  it('remembers a detected hit', () => {
+    expect(found.detectedId).toBe(1);
+    expect(oneHit.detectedId).toBe(1);
+  });
+
+  it('ignores hits added by hand', () => {
+    expect(reducer(ready, { type: 'hitAdded', point }).detectedId).toBeNull();
+    expect(reducer(found, { type: 'hitAdded', point }).detectedId).toBe(1);
+  });
+
+  it.each([
+    { type: 'undone' },
+    { type: 'hitDeleted', id: 1 },
+    { type: 'cleared' },
+    { type: 'calibrated', calibration: cal },
+    { type: 'sessionFinished', id: 'a', now: '2026-12-26T12:00:00Z', imageUri: null },
+  ] as Action[])('is forgotten on $type', (action) => {
+    expect(reducer(found, action).detectedId).toBeNull();
+  });
+
+  it('is kept while the hit stays on the board', () => {
+    const moved = reducer(found, { type: 'hitMoved', id: 1, point: { x: 2, y: 2 } });
+    expect(moved.detectedId).toBe(1);
+    expect(reducer(moved, { type: 'undone' }).detectedId).toBe(1);
+  });
+});

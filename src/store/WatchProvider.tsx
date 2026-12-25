@@ -40,7 +40,7 @@ export function WatchProvider({ children }: { children: ReactNode }) {
     on,
     held: calibrating,
     paper,
-    onHit: (point) => dispatch({ type: 'hitAdded', point }),
+    onHit: (point) => dispatch({ type: 'hitAdded', point, detected: true }),
   });
 
   const shots = log.hits.length;

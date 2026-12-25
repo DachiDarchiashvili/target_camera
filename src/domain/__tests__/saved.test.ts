@@ -13,6 +13,8 @@ const settings: SavedSettings = {
   perGroup: 3,
   click: { unit: 'moa', value: 0.25 },
   lastGroupOnly: true,
+  hitEffect: 'audio',
+  streamAudio: true,
 };
 
 describe('saved settings', () => {
@@ -50,5 +52,20 @@ describe('saved settings', () => {
   it('needs a diameter for a custom caliber', () => {
     const text = JSON.stringify({ version: 1, setup: { distanceM: 100, caliberId: 'custom', customMm: null } });
     expect(parseSettings(text)).toEqual({});
+  });
+
+  it('loads v2.0.0 settings without the new fields', () => {
+    expect(parseSettings('{"version":1,"perGroup":4}')).toEqual({ perGroup: 4 });
+  });
+
+  it('ignores a nonsense hit effect', () => {
+    expect(parseSettings('{"version":1,"hitEffect":"loud","streamAudio":"yes"}')).toEqual({});
+  });
+
+  it('keeps the new settings', () => {
+    expect(parseSettings('{"version":1,"hitEffect":"audio","streamAudio":true}')).toEqual({
+      hitEffect: 'audio',
+      streamAudio: true,
+    });
   });
 });

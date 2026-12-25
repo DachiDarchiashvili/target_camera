@@ -91,14 +91,15 @@ function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode })
   const storageFailed = unreadable.settings || unreadable.run;
 
   // Keep what the next run needs. Waits a moment so a burst of changes is saved once.
-  const { click, lastGroupOnly } = state;
+  const { click, lastGroupOnly, hitEffect, streamAudio } = state;
   useEffect(() => {
     if (unreadable.settings) return;
     const cancel = later(() => {
-      saveSettings({ setup, calibration, perGroup, click, lastGroupOnly }).catch(() => {});
+      const settings = { setup, calibration, perGroup, click, lastGroupOnly, hitEffect, streamAudio };
+      saveSettings(settings).catch(() => {});
     }, SAVE_MS);
     return cancel;
-  }, [unreadable, setup, calibration, perGroup, click, lastGroupOnly]);
+  }, [unreadable, setup, calibration, perGroup, click, lastGroupOnly, hitEffect, streamAudio]);
 
   const { strings, notes, history } = state;
   useEffect(() => {
