@@ -7,6 +7,13 @@ export type Pose = { zoom: number; x: number; y: number };
 export const HOME: Pose = { zoom: 1, x: 0, y: 0 };
 export const DOUBLE_TAP_ZOOM = 3;
 export const DOUBLE_TAP_MS = 320;
+/** Two taps further apart than this, in dp, are two single taps. */
+export const DOUBLE_TAP_DISTANCE = 40;
+/** Below this the picture counts as whole, so a pinch need not end at exactly 1. */
+export const NEAR_WHOLE = 1.05;
+
+/** A finished tap: where in the viewport, and when in milliseconds. */
+export type Tap = { at: Point; time: number };
 
 // Below, `content` is the picture's size at zoom 1, centred in the viewport of size `view`.
 // Points `at` and `focal` are in viewport coordinates; content points are in the picture at zoom 1.
@@ -43,5 +50,34 @@ export function isVisible(pose: Pose, p: Point, content: Size, view: Size): bool
   return x >= 0 && x <= view.width && y >= 0 && y <= view.height;
 }
 
-export const isDoubleTap = (previous: number | null, now: number): boolean =>
-  previous !== null && now - previous < DOUBLE_TAP_MS;
+export const isDoubleTap = (previous: Tap | null, tap: Tap): boolean =>
+  previous !== null &&
+  tap.time - previous.time < DOUBLE_TAP_MS &&
+  Math.hypot(tap.at.x - previous.at.x, tap.at.y - previous.at.y) <= DOUBLE_TAP_DISTANCE;
+
+export const isZoomed = (pose: Pose): boolean => pose.zoom >= NEAR_WHOLE;
+
+/** The pose to rest in once the fingers lift: almost the whole picture becomes the whole picture. */
+export const settle = (pose: Pose): Pose => (isZoomed(pose) ? pose : HOME);
+
+/** Whether the content point `p` is on the picture, not in the empty area beside it. */
+export const isOnPicture = (p: Point, content: Size): boolean =>
+  p.x >= 0 && p.x <= content.width && p.y >= 0 && p.y <= content.height;
+
+const samePoint = (a: Point | null, b: Point | null): boolean =>
+  a === b || (a !== null && b !== null && a.x === b.x && a.y === b.y);
+
+/** The watched point as last seen, and the same point again while it still waits to be seen. */
+export type Watch = { last: Point | null; missed: Point | null };
+
+/**
+ * Follows a watched point. One that arrives outside the viewport is missed until it has been on
+ * screen; one that was already seen is not missed when it is moved off screen later. Returns the
+ * same object when nothing changed.
+ */
+export function follow(watch: Watch, point: Point | null, pose: Pose, content: Size, view: Size): Watch {
+  const hidden = (p: Point) => isZoomed(pose) && !isVisible(pose, p, content, view);
+  if (!samePoint(watch.last, point)) return { last: point, missed: point && hidden(point) ? point : null };
+  if (watch.missed && !hidden(watch.missed)) return { last: watch.last, missed: null };
+  return watch;
+}

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import Svg, { Circle, G, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
+import { Circle, G, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 
 import { ringPoints, unitSquare, type Scene } from '@/camera/scene';
 import { Colors, Fonts } from '@/constants/theme';
@@ -8,6 +8,7 @@ import { applyHomography, compose, type Point } from '@/domain/geometry';
 import type { Hit } from '@/domain/hits';
 import { silhouetteOutline } from '@/domain/silhouette';
 
+import { DetailSvg } from './DetailSvg';
 import { NoPicture, svgPoints } from './FrameView';
 import { PhotoLayer } from './PhotoLayer';
 
@@ -30,6 +31,8 @@ type Props = {
   photo?: string | null;
   /** Radius of a hit marker in view pixels. */
   markerRadius?: number;
+  /** Scales markers and strokes; 1 / zoom keeps their size on screen inside a Zoomable. */
+  markScale?: number;
   /** Drawn over the target, in view pixels. */
   children?: ReactNode;
 };
@@ -44,11 +47,13 @@ export function TargetView({
   selectedId,
   photo,
   markerRadius = 10,
+  markScale = 1,
   children,
 }: Props) {
   const { width, height, scale } = targetViewSize(calibration, maxSize);
+  const radius = markerRadius * markScale;
   return (
-    <Svg width={width} height={height}>
+    <DetailSvg width={width} height={height}>
       {photo && <PhotoLayer uri={photo} width={width} height={height} />}
       {!photo && scene && <SimulatedTarget scene={scene} calibration={calibration} width={width} height={height} scale={scale} />}
       {!photo && !scene && <NoPicture width={width} height={height} />}
@@ -58,8 +63,8 @@ export function TargetView({
           fill="none"
           stroke={Colors.accent}
           strokeOpacity={0.8}
-          strokeWidth={2}
-          strokeDasharray="8 5"
+          strokeWidth={2 * markScale}
+          strokeDasharray={`${8 * markScale} ${5 * markScale}`}
         />
       )}
       {hits.map((hit, i) => {
@@ -70,24 +75,24 @@ export function TargetView({
             <Circle
               cx={hit.x * scale}
               cy={hit.y * scale}
-              r={markerRadius}
+              r={radius}
               fill={Colors.hit}
               fillOpacity={0.5}
               stroke={selected ? Colors.accent : newest ? '#fff' : 'none'}
-              strokeWidth={(selected ? 4 : 2) * (markerRadius / 10)}
+              strokeWidth={(selected ? 4 : 2) * (radius / 10)}
             />
             {/* Drawn twice: a dark outline underneath keeps the number readable. */}
             {['#000', 'none'].map((stroke) => (
               <SvgText
                 key={stroke}
                 x={hit.x * scale}
-                y={hit.y * scale + markerRadius * 0.35}
+                y={hit.y * scale + radius * 0.35}
                 textAnchor="middle"
-                fontSize={markerRadius}
+                fontSize={radius}
                 fontFamily={Fonts.semibold}
                 fill="#fff"
                 stroke={stroke}
-                strokeWidth={2.5 * (markerRadius / 10)}
+                strokeWidth={2.5 * (radius / 10)}
               >
                 {firstNumber + i}
               </SvgText>
@@ -96,7 +101,7 @@ export function TargetView({
         );
       })}
       {children}
-    </Svg>
+    </DetailSvg>
   );
 }
 
