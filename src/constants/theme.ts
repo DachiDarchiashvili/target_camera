@@ -15,6 +15,7 @@ export const Colors = {
   paper: '#e8e3d3',
   ink: '#222222',
   hit: '#ff1f14',
+  smoke: '#6f6f6f',
   noticeSurface: '#17301f',
   noticeBorder: '#2f6a47',
   noticeText: '#a8ecc6',

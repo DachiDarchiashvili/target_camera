@@ -13,7 +13,7 @@ import { HitPulse } from './HitPulse';
 
 const EFFECTS: { value: HitEffect; label: string; text: string }[] = [
   { value: 'off', label: 'Off', text: 'Only the red marker appears.' },
-  { value: 'visual', label: 'Visual', text: 'The new hit pulses in yellow.' },
+  { value: 'visual', label: 'Visual', text: 'The new hit pulses in yellow, with a puff of smoke.' },
   { value: 'audio', label: 'Visual & audio', text: 'Pulse, plus a short sound.' },
 ];
 
