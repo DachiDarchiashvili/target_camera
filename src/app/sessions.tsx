@@ -16,6 +16,7 @@ import { REDRAW_MS, Zoomable, type ZoomHandle } from '@/components/Zoomable';
 import { Colors, Fonts } from '@/constants/theme';
 import { groupHits } from '@/domain/grouping';
 import { bestMoa, sessionLabel, shotCount, type SessionRecord } from '@/domain/session';
+import { aimBreaks, aimPlan } from '@/domain/sight';
 import { deleteImage, keepImage, shareImage } from '@/persistence/sessionImage';
 import { useAppStore } from '@/store/AppStore';
 import { currentSession } from '@/store/reducer';
@@ -37,7 +38,7 @@ export default function SessionsScreen() {
   const current = currentSession(state);
   const { calibration, setup, log, perGroup } = state;
   const showCard = current !== null && calibration !== null && setup !== null;
-  const groups = setup ? groupHits(log.hits, perGroup, setup.distanceM) : [];
+  const groups = setup ? groupHits(log.hits, perGroup, setup.distanceM, aimBreaks(aimPlan(state.aims, log.hits))) : [];
   const maxSize = Math.min(window.width - 64, 420);
   const size = calibration && targetViewSize(calibration, maxSize);
 

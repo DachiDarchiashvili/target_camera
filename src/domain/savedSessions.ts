@@ -1,6 +1,6 @@
 import type { Hit } from './hits';
 import type { SessionRecord, ShotString } from './session';
-import type { AimEntry } from './sight';
+import type { AimMark } from './sight';
 import type { AppState } from '@/store/reducer';
 
 /** The shots and notes kept between runs, so a restart or a crash loses nothing. */
@@ -34,17 +34,31 @@ function parseStrings(value: unknown): ShotString[] | null {
     if (!isObject(s) || !isObject(s.target) || !positive(s.target.width) || !positive(s.target.height)) return null;
     const hits = parseHits(s.hits);
     if (!hits) return null;
-    strings.push({ target: { width: s.target.width, height: s.target.height }, hits });
+    const breaks = Array.isArray(s.breaks) ? s.breaks.filter(num) : [];
+    strings.push({
+      target: { width: s.target.width, height: s.target.height },
+      hits,
+      ...(breaks.length && { breaks }),
+    });
   }
   return strings;
 }
 
-function parseAims(value: unknown): AimEntry[] | null {
+/** `hits` and `nextId` place the aims of older runs, which were kept by position (`fromShot`). */
+function parseAims(value: unknown, hits: Hit[], nextId: number): AimMark[] | null {
   if (!Array.isArray(value)) return null;
-  const aims: AimEntry[] = [];
+  const aims: AimMark[] = [];
   for (const a of value) {
-    if (!isObject(a) || !num(a.fromShot) || !isObject(a.point) || !num(a.point.x) || !num(a.point.y)) return null;
-    aims.push({ fromShot: a.fromShot, point: { x: a.point.x, y: a.point.y } });
+    if (!isObject(a) || !isObject(a.point) || !num(a.point.x) || !num(a.point.y)) return null;
+    const fromId = num(a.fromId)
+      ? a.fromId
+      : num(a.fromShot)
+        ? a.fromShot === 0
+          ? 0
+          : (hits[a.fromShot]?.id ?? nextId)
+        : null;
+    if (fromId === null) return null;
+    aims.push({ fromId, point: { x: a.point.x, y: a.point.y } });
   }
   return aims;
 }
@@ -80,9 +94,9 @@ export function parseRun(text: string | null): Partial<SavedRun> {
   const out: Partial<SavedRun> = {};
   const strings = parseStrings(raw.strings);
   if (strings) out.strings = strings;
-  const aims = parseAims(raw.aims);
-  if (aims) out.aims = aims;
   const hits = parseHits(raw.hits);
+  const aims = parseAims(raw.aims, hits ?? [], num(raw.nextId) ? raw.nextId : 1);
+  if (aims) out.aims = aims;
   if (hits && num(raw.nextId) && raw.nextId > Math.max(0, ...hits.map((h) => h.id))) {
     out.hits = hits;
     out.nextId = raw.nextId;

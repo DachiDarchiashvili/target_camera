@@ -3,7 +3,7 @@ import { targetCentre, type Calibration } from './calibration';
 import type { Point } from './geometry';
 import { groupHits, MM_PER_MOA_PER_M } from './grouping';
 import type { Hit } from './hits';
-import { aimForShot, type AimEntry } from './sight';
+import { aimBreaks, aimForShot, type AimEntry } from './sight';
 
 /** How far a point is from the aim. Right and up are positive; millimetres unless named. */
 export type Offset = {
@@ -66,8 +66,8 @@ export function handoffSnapshot({
   const widthMm = calibration.widthCm * 10;
   const heightMm = calibration.heightCm * 10;
   const centre = targetCentre(calibration);
-  const group = groupHits(hits, perGroup, setup.distanceM).at(-1);
-  const aim = aimForShot(aims, group ? (group.number - 1) * perGroup : hits.length, centre);
+  const group = groupHits(hits, perGroup, setup.distanceM, aimBreaks(aims)).at(-1);
+  const aim = aimForShot(aims, group ? group.start : hits.length, centre);
 
   const located = (p: Point): Located => {
     const rightMm = p.x - aim.x;
@@ -106,7 +106,7 @@ export function handoffSnapshot({
           sizeMm: group.sizeMm,
           moa: group.moa,
           shots: group.hits.map((h, i) => ({
-            number: (group.number - 1) * perGroup + i + 1,
+            number: group.start + i + 1,
             ...located(h),
           })),
         }

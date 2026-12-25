@@ -1,9 +1,9 @@
 import { caliberName, type CaliberId } from '@/domain/calibers';
-import { frameToTarget, type Calibration } from '@/domain/calibration';
+import { frameToTarget, targetCentre, type Calibration } from '@/domain/calibration';
 import { applyHomography, type Point } from '@/domain/geometry';
 import { addHit, deleteHit, emptyLog, moveHit, reorderHit, undo, type HitLog } from '@/domain/hits';
 import { sessionLabel, type SessionRecord, type ShotString } from '@/domain/session';
-import { carryAim, DEFAULT_CLICK, nextAimShot, setAim, type AimEntry, type ClickValue } from '@/domain/sight';
+import { aimBreaks, aimPlan, carryAim, DEFAULT_CLICK, setAim, type AimMark, type ClickValue } from '@/domain/sight';
 
 export type Setup = { distanceM: number; caliberId: CaliberId; customMm: number | null };
 
@@ -18,7 +18,7 @@ export type AppState = {
   strings: ShotString[];
   perGroup: number;
   /** Where the shooter aims, from which shot on, in target millimetres. Empty means the target centre. */
-  aims: AimEntry[];
+  aims: AimMark[];
   click: ClickValue;
   /** Highlight only the newest group on the video; older holes stay on the paper unmarked. */
   lastGroupOnly: boolean;
@@ -74,15 +74,17 @@ export type Action =
   /** Saves this run as a finished session, then forgets the setup and calibration. */
   | { type: 'setupReset'; id: string; now: string; imageUri: string | null };
 
-const liveString = ({ calibration, log }: AppState): ShotString[] =>
-  calibration && log.hits.length
-    ? [
-        {
-          target: { width: calibration.widthCm * 10, height: calibration.heightCm * 10 },
-          hits: log.hits,
-        },
-      ]
-    : [];
+const liveString = ({ calibration, log, aims }: AppState): ShotString[] => {
+  if (!calibration || !log.hits.length) return [];
+  const breaks = aimBreaks(aimPlan(aims, log.hits)).filter((b) => b > 0 && b < log.hits.length);
+  return [
+    {
+      target: { width: calibration.widthCm * 10, height: calibration.heightCm * 10 },
+      hits: log.hits,
+      ...(breaks.length && { breaks }),
+    },
+  ];
+};
 
 const shotStrings = (state: AppState): ShotString[] => [...state.strings, ...liveString(state)];
 
@@ -130,11 +132,11 @@ export function reducer(state: AppState, action: Action): AppState {
       return clearBoard(state);
     case 'perGroupChanged':
       return { ...state, perGroup: Math.max(2, Math.min(20, action.perGroup)) };
-    case 'aimSet':
-      return {
-        ...state,
-        aims: setAim(state.aims, nextAimShot(state.log.hits.length, state.perGroup), action.point),
-      };
+    case 'aimSet': {
+      if (!state.calibration) return state;
+      const centre = targetCentre(state.calibration);
+      return { ...state, aims: setAim(state.aims, state.log.hits, state.log.nextId, action.point, centre) };
+    }
     case 'clickSet':
       return { ...state, click: action.click };
     case 'lastGroupOnlySet':

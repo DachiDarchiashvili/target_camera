@@ -26,7 +26,7 @@ import { groupHits, highlighted } from '@/domain/grouping';
 import { pickHit } from '@/domain/hits';
 import { anyOpen, closeTop, NO_LAYERS } from '@/domain/liveLayers';
 import { LIVE_MARGIN, longestSide, targetWindow } from '@/domain/liveLayout';
-import { aimForShot, groupCorrections } from '@/domain/sight';
+import { aimBreaks, aimForShot, aimPlan, groupCorrections } from '@/domain/sight';
 import { ZOOM_PIXELS } from '@/domain/viewport';
 import { useCapture } from '@/hooks/useCapture';
 import { useHeldTap } from '@/hooks/useHeldTap';
@@ -62,7 +62,8 @@ export default function LiveScreen() {
   const { setup, calibration, log, perGroup, aims, click, lastGroupOnly, detectedId, hitEffect } = state;
   const hits = log.hits;
   // What gets a red marker on the video; groups and holes on the paper are unaffected.
-  const shown = highlighted(hits, perGroup, lastGroupOnly);
+  const plan = aimPlan(aims, hits);
+  const shown = highlighted(hits, perGroup, lastGroupOnly, aimBreaks(plan));
   // A selected hit can disappear through undo or clear, or by no longer being highlighted.
   const hit = shown.hits.find((h) => h.id === selectedId) ?? null;
   const index = hits.findIndex((h) => h.id === hit?.id);
@@ -103,11 +104,10 @@ export default function LiveScreen() {
 
   const centre = targetCentre(calibration);
   // Each group is measured against the aim that was set before it was shot.
-  const groups = groupHits(hits, perGroup, setup.distanceM);
-  const rows = groupCorrections(groups, aims, perGroup, centre, setup.distanceM, click);
-  // The aim in force for the next shot, and a later one that starts with the next group.
-  const aimNow = aimForShot(aims, hits.length, centre);
-  const aimNext = aims.find((a) => a.fromShot > hits.length);
+  const groups = groupHits(hits, perGroup, setup.distanceM, aimBreaks(plan));
+  const rows = groupCorrections(groups, plan, centre, setup.distanceM, click);
+  // The aim in force for the next shot.
+  const aimNow = aimForShot(plan, hits.length, centre);
 
   /** Drops the selection and any tap that is awaited or held back. */
   const deselect = () => {
@@ -239,7 +239,6 @@ export default function LiveScreen() {
                         markScale={1 / z}
                       >
                         <Crosshair at={aimNow} scale={content.scale} markScale={1 / z} />
-                        {aimNext && <Crosshair at={aimNext.point} scale={content.scale} markScale={1 / z} dashed />}
                       </TargetView>
                       {pulsing && !resetting && <HitPulse key={pulsing.id} at={inView(pulsing)} markScale={1 / z} onEnd={pulse.end} />}
                     </>

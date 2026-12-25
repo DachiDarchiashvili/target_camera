@@ -11,7 +11,7 @@ export function GroupList({ rows, perGroup, click }: { rows: Row[]; perGroup: nu
   if (rows.length === 0) return <Text style={styles.empty}>No hits yet. Shoot when the range is clear.</Text>;
   return [...rows]
     .reverse()
-    .map((row, i) => <GroupCard key={row.group.number} row={row} newest={i === 0} perGroup={perGroup} click={click} />);
+    .map((row, i) => <GroupCard key={row.group.number} row={row} newest={i === 0 && !row.group.cut} perGroup={perGroup} click={click} />);
 }
 
 type CardProps = { row: Row; newest: boolean; perGroup: number; click: ClickValue };
@@ -27,13 +27,13 @@ function GroupCard({ row: { group, correction }, newest, perGroup, click }: Card
         </View>
         <View style={styles.size}>
           <Text style={styles.moa}>{group.moa === null ? '—' : `${group.moa.toFixed(2)} MOA`}</Text>
-          <Text style={styles.small}>{group.sizeMm === null ? 'needs 2 shots' : `${Math.round(group.sizeMm)} mm`}</Text>
+          <Text style={styles.small}>{group.sizeMm === null ? (group.cut ? '' : 'needs 2 shots') : `${Math.round(group.sizeMm)} mm`}</Text>
         </View>
       </View>
       {text && (
         <View style={styles.correction}>
           <Text style={styles.small}>
-            {group.hits.length < perGroup ? 'So far: ' : ''}{text.miss}
+            {group.hits.length < perGroup && !group.cut ? 'So far: ' : ''}{text.miss}
           </Text>
           <Text style={styles.small}>{text.angle}</Text>
           <Text style={styles.adjust}>{text.adjust}</Text>

@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { groupHits } from '../grouping';
 import {
   aimForShot,
+  aimPlan,
   clickLabel,
   clickSizeMm,
   groupCorrections,
-  nextAimShot,
   setAim,
   sightCorrection,
   type ClickValue,
@@ -46,13 +46,6 @@ describe('aim plan', () => {
   const b = { x: 20, y: 20 };
   const centre = { x: 0, y: 0 };
 
-  it('nextAimShot is the next multiple of perGroup, or the same when a group just finished', () => {
-    expect(nextAimShot(0, 5)).toBe(0);
-    expect(nextAimShot(3, 5)).toBe(5);
-    expect(nextAimShot(5, 5)).toBe(5);
-    expect(nextAimShot(6, 5)).toBe(10);
-  });
-
   it('aimForShot uses the latest entry at or before the shot', () => {
     const plan = [
       { fromShot: 0, point: a },
@@ -64,16 +57,13 @@ describe('aim plan', () => {
     expect(aimForShot([], 3, centre)).toEqual(centre);
   });
 
-  it('setAim replaces an entry with the same fromShot and keeps earlier ones', () => {
-    const plan = setAim(setAim(setAim([], 0, b), 10, a), 10, b);
-    expect(plan).toEqual([
-      { fromShot: 0, point: b },
-      { fromShot: 10, point: b },
-    ]);
+  it('aimPlan counts the shots taken before each aim, whatever their order', () => {
+    const hits = [{ id: 3 }, { id: 1 }, { id: 5 }].map((h) => ({ ...h, x: 0, y: 0 }));
+    expect(aimPlan([{ fromId: 4, point: a }], hits)).toEqual([{ fromShot: 2, point: a }]);
   });
 
-  it('setAim drops aims planned for later shots, so an old one cannot come back', () => {
-    expect(setAim([{ fromShot: 10, point: a }], 5, b)).toEqual([{ fromShot: 5, point: b }]);
+  it('setAim drops an aim no shot was taken with, so it cannot come back', () => {
+    expect(setAim([{ fromId: 4, point: a }], [], 6, b, centre)).toEqual([{ fromId: 6, point: b }]);
   });
 });
 
@@ -93,7 +83,7 @@ describe('groupCorrections', () => {
   ];
 
   it('gives each group its own aim', () => {
-    const r = groupCorrections(groups, plan, 2, { x: 0, y: 0 }, 200, MRAD);
+    const r = groupCorrections(groups, plan, { x: 0, y: 0 }, 200, MRAD);
     expect(r.map((x) => x.aim)).toEqual([
       { x: 100, y: 100 },
       { x: 300, y: 300 },
@@ -104,7 +94,7 @@ describe('groupCorrections', () => {
   });
 
   it('is null for a one-shot group', () => {
-    const r = groupCorrections(groups, plan, 2, { x: 0, y: 0 }, 200, MRAD);
+    const r = groupCorrections(groups, plan, { x: 0, y: 0 }, 200, MRAD);
     expect(r[2].correction).toBeNull();
   });
 });

@@ -169,7 +169,7 @@ MOA. MOA = size in mm ÷ (distance in m × 0.2909).
 Also in the first version:
 
 - **Aim and sight correction:** the user sets the aim point on the Sight adjustment
-  screen, before the first shot or between groups. Each group is measured against
+  screen at any time; a new aim starts a new group. Each group is measured against
   the aim set before it: miss in cm, angular error in mrad and MOA, and clicks up, down,
   left or right for the scope's click value (default 0.1 mrad; presets for other mrad and
   MOA scopes). All inputs and calculations are metric.

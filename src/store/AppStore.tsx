@@ -17,6 +17,7 @@ import { forgetCamera, load, saveCamera, saveRun, saveSettings, type Loaded } fr
 import { later } from '@/timers';
 
 import { emptyLog } from '@/domain/hits';
+import { aimPlan } from '@/domain/sight';
 import { initialState, reducer, type Action, type AppState } from './reducer';
 
 type Store = {
@@ -83,7 +84,7 @@ function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode })
         calibration,
         hits: log.hits,
         perGroup,
-        aims,
+        aims: aimPlan(aims, log.hits),
         now: new Date(),
       });
       native.publishState(JSON.stringify(snapshot)).catch(() => {});

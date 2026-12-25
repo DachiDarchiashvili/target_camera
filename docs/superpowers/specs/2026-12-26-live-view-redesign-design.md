@@ -127,11 +127,12 @@ The existing Sight screen, renamed, with two tabs. Aim leaves the live view.
 - **Correction:** as today. The scope click value shrinks to one row that opens a popup with the six
   values **(my call)**.
 - **Set aim:** tap the target to set where you are aiming; "Aim at the centre" resets it. It applies
-  from the next group, as today.
+  from the next shot, which starts a new group; an unfinished group ends where it is. Going back to
+  the previous aim before shooting changes nothing.
 - Set aim works before the first shot; only Correction says "Shoot a group first".
 - The target zooms and drags as above, on the picture that was frozen when the screen opened.
 
-The live view still draws the aim cross, and the dashed one for an aim that starts next group.
+The live view still draws the aim cross.
 
 ## Zooming elsewhere
 

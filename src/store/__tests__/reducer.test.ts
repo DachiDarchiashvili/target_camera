@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Calibration } from '@/domain/calibration';
+import { groupHits } from '@/domain/grouping';
+import { aimBreaks, aimPlan } from '@/domain/sight';
 import { currentSession, initialState, reducer, setupChangeAffectsShots, type Action } from '@/store/reducer';
 
 const cal: Calibration = {
@@ -25,18 +27,47 @@ const shot = (n: number): Action[] =>
   Array.from({ length: n }, () => ({ type: 'hitAdded', point: { x: 1, y: 1 } }) as Action);
 
 describe('aim points', () => {
+  const plan = (s: ReturnType<typeof run>) => aimPlan(s.aims, s.log.hits).map((e) => e.fromShot);
+  const groupSizes = (s: ReturnType<typeof run>) =>
+    groupHits(s.log.hits, s.perGroup, 200, aimBreaks(aimPlan(s.aims, s.log.hits))).map((g) => g.hits.length);
+  const play = (...actions: Action[]) => actions.reduce(reducer, ready);
+
   it('aimSet before any shot applies from shot 0', () => {
-    expect(reducer(ready, aimAt(5, 6)).aims).toEqual([{ fromShot: 0, point: { x: 5, y: 6 } }]);
+    expect(play(aimAt(5, 6)).aims).toEqual([{ fromId: 1, point: { x: 5, y: 6 } }]);
+    expect(plan(play(aimAt(5, 6)))).toEqual([0]);
   });
 
-  it('aimSet in the middle of a group applies from the next group', () => {
-    const s = [...shot(3), aimAt(5, 6)].reduce(reducer, ready);
-    expect(s.aims).toEqual([{ fromShot: 5, point: { x: 5, y: 6 } }]);
+  it('aimSet in the middle of a group starts a new group', () => {
+    expect(groupSizes(play(...shot(3), aimAt(5, 6), ...shot(2)))).toEqual([3, 2]);
+  });
+
+  it('later groups are counted from where the new one started', () => {
+    expect(groupSizes(play(...shot(2), aimAt(5, 6), ...shot(7)))).toEqual([2, 5, 2]);
   });
 
   it('aimSet twice before shooting replaces the first', () => {
-    const s = [aimAt(1, 1), aimAt(2, 2)].reduce(reducer, ready);
-    expect(s.aims).toEqual([{ fromShot: 0, point: { x: 2, y: 2 } }]);
+    const s = play(...shot(3), aimAt(1, 1), aimAt(2, 2));
+    expect(s.aims).toEqual([{ fromId: 4, point: { x: 2, y: 2 } }]);
+  });
+
+  it('going back to the aim in force before shooting does not end the group', () => {
+    const s = play(aimAt(1, 1), ...shot(3), aimAt(2, 2), aimAt(1, 1), ...shot(2));
+    expect(groupSizes(s)).toEqual([5]);
+    expect(play(...shot(3), aimAt(200, 200), ...shot(2)).aims).toEqual([]);
+  });
+
+  it('undoing and deleting a shot keep the groups on their own side of the new aim', () => {
+    const s = play(...shot(3), aimAt(5, 6), ...shot(2));
+    const act = (...a: Action[]) => a.reduce(reducer, s);
+    expect(groupSizes(act({ type: 'hitDeleted', id: 1 }))).toEqual([2, 2]);
+    expect(groupSizes(act({ type: 'hitDeleted', id: 3 }, { type: 'undone' }))).toEqual([3, 2]);
+    expect(groupSizes(act({ type: 'undone' }, { type: 'undone' }, { type: 'undone' }, ...shot(1)))).toEqual([2, 1]);
+    expect(groupSizes(act({ type: 'hitReordered', id: 3, step: 1 }))).toEqual([3, 2]);
+  });
+
+  it('keeps the breaks with the shots once they are cleared', () => {
+    const s = play(...shot(3), aimAt(5, 6), ...shot(2), { type: 'cleared' });
+    expect(s.strings[0].breaks).toEqual([3]);
   });
 
   it('clear keeps the last aim as the aim from shot 0', () => {
@@ -47,20 +78,16 @@ describe('aim points', () => {
       ...shot(2),
       { type: 'cleared' } as Action,
     ].reduce(reducer, ready);
-    expect(s.aims).toEqual([{ fromShot: 0, point: { x: 2, y: 2 } }]);
+    expect(s.aims).toEqual([{ fromId: 0, point: { x: 2, y: 2 } }]);
   });
 
   it('clear with no aim set leaves none', () => {
     expect(reducer(ready, { type: 'cleared' }).aims).toEqual([]);
   });
 
-  it('changing shots per group keeps the aim on the same shots', () => {
-    const s = [...shot(3), aimAt(9, 9), { type: 'perGroupChanged', perGroup: 3 } as Action].reduce(
-      reducer,
-      ready,
-    );
-    // Set while shooting a group of 5, so it starts at shot 5 whatever the group size becomes.
-    expect(s.aims).toEqual([{ fromShot: 5, point: { x: 9, y: 9 } }]);
+  it('changing shots per group keeps the new group where the aim changed', () => {
+    const s = play(...shot(3), aimAt(9, 9), ...shot(3), { type: 'perGroupChanged', perGroup: 2 });
+    expect(groupSizes(s)).toEqual([2, 1, 2, 1]);
   });
 
   it('keeps the click value, default 0.1 mrad', () => {
@@ -151,7 +178,7 @@ describe('app state', () => {
 
   it('recalibrating saves hits at their old size and clears the aims', () => {
     const s = reducer(
-      { ...oneHit, aims: [{ fromShot: 0, point: { x: 1, y: 1 } }] },
+      { ...oneHit, aims: [{ fromId: 0, point: { x: 1, y: 1 } }] },
       { type: 'calibrated', calibration: { ...cal, widthCm: 80 } },
     );
     expect(s.log.hits).toEqual([]);
@@ -188,7 +215,7 @@ describe('app state', () => {
     expect(done.log.hits).toEqual([]);
     expect(done.setup).toEqual(setup);
     expect(done.calibration).toEqual(cal);
-    expect(done.aims).toEqual([{ fromShot: 0, point: { x: 3, y: 4 } }]);
+    expect(done.aims).toEqual([{ fromId: 0, point: { x: 3, y: 4 } }]);
   });
 
   it('ignores finishing when there are no shots, and deletes from history', () => {

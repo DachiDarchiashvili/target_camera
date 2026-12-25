@@ -3,7 +3,8 @@ import { groupHits } from './grouping';
 import type { Hit } from './hits';
 
 /** One run of shots between clears, with the target it was shot on (mm). */
-export type ShotString = { hits: Hit[]; target: Size };
+/** `breaks` are the shot indexes where a new aim started a new group. */
+export type ShotString = { hits: Hit[]; target: Size; breaks?: number[] };
 
 export type SessionRecord = {
   id: string;
@@ -30,7 +31,7 @@ export const shotCount = (s: SessionRecord): number =>
 /** Smallest group in MOA, grouping each string on its own; null if none has two shots. */
 export function bestMoa(s: SessionRecord, perGroup: number): number | null {
   const values = s.strings.flatMap((string) =>
-    groupHits(string.hits, perGroup, s.distanceM).flatMap((g) => (g.moa === null ? [] : [g.moa])),
+    groupHits(string.hits, perGroup, s.distanceM, string.breaks).flatMap((g) => (g.moa === null ? [] : [g.moa])),
   );
   return values.length ? Math.min(...values) : null;
 }

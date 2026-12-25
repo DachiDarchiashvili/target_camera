@@ -15,7 +15,7 @@ import { targetCentre } from '@/domain/calibration';
 import type { Point } from '@/domain/geometry';
 import { groupHits, sightGroup } from '@/domain/grouping';
 import { LIVE_MARGIN, longestSide } from '@/domain/liveLayout';
-import { aimForShot, nextAimShot, sightCorrection } from '@/domain/sight';
+import { aimBreaks, aimForShot, aimPlan, sightCorrection } from '@/domain/sight';
 import { describeCorrection } from '@/domain/sightText';
 import { useHeldTap } from '@/hooks/useHeldTap';
 import { useAppStore } from '@/store/AppStore';
@@ -41,7 +41,8 @@ export default function SightScreen() {
   if (!setup || !calibration) return <Redirect href="/" />;
 
   const source = photo ? 'Frozen camera frame' : camera.scene ? 'Simulated' : 'No picture';
-  const group = sightGroup(groupHits(log.hits, perGroup, setup.distanceM), perGroup);
+  const plan = aimPlan(aims, log.hits);
+  const group = sightGroup(groupHits(log.hits, perGroup, setup.distanceM, aimBreaks(plan)), perGroup);
   const subtitle = group
     ? `Group ${group.number} · ${group.hits.length} ${group.hits.length === 1 ? 'shot' : 'shots'} · ${setup.distanceM} m · ${source}`
     : `${setup.distanceM} m · ${source}`;
@@ -54,11 +55,11 @@ export default function SightScreen() {
 
   const centre = targetCentre(calibration);
   // The aim the shown group was shot at, set before its first shot.
-  const aim = group ? aimForShot(aims, (group.number - 1) * perGroup, centre) : centre;
+  const aim = group ? aimForShot(plan, group.start, centre) : centre;
   const result = group ? sightCorrection(group.centre, aim, setup.distanceM, click) : null;
   const text = result ? describeCorrection(result, click) : null;
-  // What a tap on Set aim changes: the aim of the next group.
-  const aimNext = aimForShot(aims, nextAimShot(log.hits.length, perGroup), centre);
+  // What a tap on Set aim changes: the aim of the next shot, which then starts a new group.
+  const aimNext = aimForShot(plan, log.hits.length, centre);
   const aiming = tab === 'aim';
 
   const setAim = (point: Point) => dispatch({ type: 'aimSet', point });
@@ -132,7 +133,7 @@ export default function SightScreen() {
     >
       {aiming ? (
         <>
-          <Text style={styles.caption}>Tap where you are aiming. Applies from the next group.</Text>
+          <Text style={styles.caption}>Tap where you are aiming. Starts a new group.</Text>
           <Button
             label="Aim at the centre"
             onPress={() => {

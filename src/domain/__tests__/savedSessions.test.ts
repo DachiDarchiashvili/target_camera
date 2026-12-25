@@ -7,7 +7,7 @@ const run: SavedRun = {
   hits: [{ id: 1, x: 10, y: 20 }, { id: 3, x: 30, y: 40 }],
   nextId: 4,
   strings: [{ target, hits: [{ id: 1, x: 5, y: 5 }] }],
-  aims: [{ fromShot: 0, point: { x: 200, y: 180 } }],
+  aims: [{ fromId: 0, point: { x: 200, y: 180 } }],
   notes: 'windy',
   history: [
     {
@@ -50,5 +50,19 @@ describe('saved run', () => {
   it('refuses hits whose next id would clash with an existing one', () => {
     const text = JSON.stringify({ version: 1, hits: run.hits, nextId: 2 });
     expect(parseRun(text)).toEqual({});
+  });
+});
+
+describe('runs saved before aims were kept by shot number', () => {
+  const hits = [1, 2, 3].map((n) => ({ id: n + 4, x: 1, y: 1 }));
+  const old = (fromShot: number) =>
+    parseRun(
+      JSON.stringify({ version: 1, hits, nextId: 8, aims: [{ fromShot, point: { x: 2, y: 2 } }] }),
+    ).aims![0].fromId;
+
+  it('keep the aim on the same shots', () => {
+    expect(old(0)).toBe(0);
+    expect(old(2)).toBe(7);
+    expect(old(5)).toBe(8);
   });
 });
