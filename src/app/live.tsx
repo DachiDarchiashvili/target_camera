@@ -61,6 +61,8 @@ export default function LiveScreen() {
   const heldTap = useHeldTap();
 
   const { setup, calibration, log, perGroup, aims, click, lastGroupOnly, detectedId, hitEffect, sizeMarks } = state;
+  // Null only before the first-run screen, which comes ahead of this one.
+  const language = state.language ?? 'en';
   const hits = log.hits;
   // What gets a red marker on the video; groups and holes on the paper are unaffected.
   const plan = aimPlan(aims, hits);
@@ -321,6 +323,7 @@ export default function LiveScreen() {
                 streamAudio={state.streamAudio}
                 hasAudio={hasAudio}
                 hitEffect={hitEffect}
+                language={language}
                 onSight={openSight}
                 onRecalibrate={recalibrate}
                 maxHeight={screen.height - insets.top - aboveButton - BUTTON_GAP}
@@ -347,6 +350,7 @@ export default function LiveScreen() {
         dispatch={dispatch}
         perGroup={perGroup}
         hitEffect={hitEffect}
+        language={language}
         hits={hits.length}
         onClear={clear}
         onReset={reset}

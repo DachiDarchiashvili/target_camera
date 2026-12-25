@@ -1,8 +1,10 @@
 import type { Dispatch, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Colors, Fonts } from '@/constants/theme';
 import type { LiveLayers, LivePopup } from '@/domain/liveLayers';
+import { languageName, type LanguageCode } from '@/i18n/languages';
 import type { Action, HitEffect } from '@/store/reducer';
 
 import { Icon, type IconName } from './Icon';
@@ -42,6 +44,7 @@ type Props = {
   /** Whether the camera's stream carries sound; null while not known. */
   hasAudio: boolean | null;
   hitEffect: HitEffect;
+  language: LanguageCode;
   onSight: () => void;
   onRecalibrate: () => void;
   maxHeight: number;
@@ -50,6 +53,7 @@ type Props = {
 /** The panel above the menu button: the menu itself, or Options in its place. */
 export function LiveMenu(props: Props) {
   const { menu, setMenu, openPopup, dispatch, perGroup, lastGroupOnly, streamAudio, hasAudio, hitEffect } = props;
+  const { t } = useTranslation();
   if (menu === 'main') {
     return (
       <Panel maxHeight={props.maxHeight}>
@@ -81,6 +85,7 @@ export function LiveMenu(props: Props) {
         onPress={() => dispatch({ type: 'streamAudioSet', value: !streamAudio })}
       />
       <Row icon="effects" label="Hit effects" value={EFFECT_TEXT[hitEffect]} onPress={() => openPopup('effects')} />
+      <Row icon="language" label={t('language.title')} value={languageName(props.language)} onPress={() => openPopup('language')} />
       <Row icon="recalibrate" label="Recalibrate" onPress={props.onRecalibrate} />
       <View style={[styles.line, styles.divider]} />
       <Row icon="reset" label="Reset setup" color={Colors.fail} onPress={() => openPopup('reset')} />

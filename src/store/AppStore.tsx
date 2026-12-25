@@ -2,6 +2,7 @@ import {
   createContext,
   use,
   useEffect,
+  useLayoutEffect,
   useReducer,
   useState,
   type Dispatch,
@@ -12,6 +13,7 @@ import type { SavedCamera } from '@/camera/connector';
 import { createCamera } from '@/camera/create';
 import type { CameraSource } from '@/camera/types';
 import { handoffSnapshot } from '@/domain/handoff';
+import { setLanguage } from '@/i18n';
 import { cameraNative } from '@/native/cameraNative';
 import { forgetCamera, load, saveCamera, saveRun, saveSettings, type Loaded } from '@/persistence/storage';
 import { later } from '@/timers';
@@ -38,7 +40,11 @@ const StoreContext = createContext<Store | null>(null);
 export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   useEffect(() => {
-    load().then(setLoaded);
+    load().then((result) => {
+      // Before anything is shown, so that the first effects already speak it.
+      setLanguage(result.settings.language ?? 'en');
+      setLoaded(result);
+    });
   }, []);
   return loaded ? <Provider loaded={loaded}>{children}</Provider> : null;
 }
@@ -74,6 +80,9 @@ function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode })
   );
   useEffect(() => () => camera.dispose(), [camera]);
 
+  const { language } = state;
+  useLayoutEffect(() => setLanguage(language ?? 'en'), [language]);
+
   // Keep the file Biallistics reads up to date. Waits a moment so a burst of changes is saved once.
   const { setup, calibration, log, perGroup, aims, sizeMarks } = state;
   useEffect(() => {
@@ -102,11 +111,13 @@ function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode })
   useEffect(() => {
     if (unreadable.settings) return;
     const cancel = later(() => {
-      const settings = { setup, calibration, perGroup, click, lastGroupOnly, hitEffect, streamAudio };
+      const settings = {
+        setup, calibration, perGroup, click, lastGroupOnly, hitEffect, streamAudio, language,
+      };
       saveSettings(settings).catch(() => {});
     }, SAVE_MS);
     return cancel;
-  }, [unreadable, setup, calibration, perGroup, click, lastGroupOnly, hitEffect, streamAudio]);
+  }, [unreadable, setup, calibration, perGroup, click, lastGroupOnly, hitEffect, streamAudio, language]);
 
   const { strings, notes, history } = state;
   useEffect(() => {

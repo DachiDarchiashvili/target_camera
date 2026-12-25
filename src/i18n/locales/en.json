@@ -1,5 +1,12 @@
 {
   "language": {
-    "name": "English"
+    "name": "English",
+    "title": "Language",
+    "choose": "Choose your language",
+    "hint": "You can change it later in Options."
+  },
+  "common": {
+    "continue": "Continue",
+    "cancel": "Cancel"
   }
 }

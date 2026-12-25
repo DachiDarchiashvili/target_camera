@@ -1,12 +1,13 @@
 import { CALIBERS } from './calibers';
 import type { Calibration, Shape } from './calibration';
 import type { ClickValue } from './sight';
+import { isLanguage } from '@/i18n/languages';
 import type { AppState, HitEffect, Setup } from '@/store/reducer';
 
 /** What is kept between runs: the last setup, the calibration and the shooter's choices. */
 export type SavedSettings = Pick<
   AppState,
-  'setup' | 'calibration' | 'perGroup' | 'click' | 'lastGroupOnly' | 'hitEffect' | 'streamAudio'
+  'setup' | 'calibration' | 'perGroup' | 'click' | 'lastGroupOnly' | 'hitEffect' | 'streamAudio' | 'language'
 >;
 
 const VERSION = 1;
@@ -29,6 +30,7 @@ export const serializeSettings = (state: SavedSettings): string =>
     lastGroupOnly: state.lastGroupOnly,
     hitEffect: state.hitEffect,
     streamAudio: state.streamAudio,
+    language: state.language,
   });
 
 function parseSetup(value: unknown): Setup | null {
@@ -84,5 +86,6 @@ export function parseSettings(text: string | null): Partial<SavedSettings> {
   if (typeof raw.lastGroupOnly === 'boolean') out.lastGroupOnly = raw.lastGroupOnly;
   if (HIT_EFFECTS.includes(raw.hitEffect as HitEffect)) out.hitEffect = raw.hitEffect as HitEffect;
   if (typeof raw.streamAudio === 'boolean') out.streamAudio = raw.streamAudio;
+  if (isLanguage(raw.language)) out.language = raw.language;
   return out;
 }

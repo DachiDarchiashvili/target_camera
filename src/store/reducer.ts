@@ -5,6 +5,7 @@ import { addHit, deleteHit, emptyLog, moveHit, reorderHit, undo, type HitLog } f
 import { sessionLabel, type SessionRecord, type ShotString } from '@/domain/session';
 import { carryAim, DEFAULT_CLICK, setAim, type AimMark, type ClickValue } from '@/domain/sight';
 import { changeGroupSize, splitFor, type SizeMark } from '@/domain/split';
+import type { LanguageCode } from '@/i18n/languages';
 
 export type Setup = { distanceM: number; caliberId: CaliberId; customMm: number | null };
 
@@ -27,6 +28,8 @@ export type AppState = {
   lastGroupOnly: boolean;
   hitEffect: HitEffect;
   streamAudio: boolean;
+  /** The app's language; null until one is chosen on first run. */
+  language: LanguageCode | null;
   /** The newest hit that detection put on the board, while it is still there. Not saved. */
   detectedId: number | null;
   /** Goes up whenever the paper may have changed, so detection takes a new reference picture. */
@@ -48,6 +51,7 @@ export const initialState: AppState = {
   lastGroupOnly: false,
   hitEffect: 'visual',
   streamAudio: false,
+  language: null,
   detectedId: null,
   paper: 0,
   notes: '',
@@ -71,6 +75,7 @@ export type Action =
   | { type: 'lastGroupOnlySet'; value: boolean }
   | { type: 'hitEffectSet'; value: HitEffect }
   | { type: 'streamAudioSet'; value: boolean }
+  | { type: 'languageSet'; language: LanguageCode }
   | { type: 'notesChanged'; notes: string }
   /** Saves this run as a finished session and starts a new one. `now` is an ISO time. */
   | { type: 'sessionFinished'; id: string; now: string; imageUri: string | null }
@@ -163,6 +168,8 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, hitEffect: action.value };
     case 'streamAudioSet':
       return { ...state, streamAudio: action.value };
+    case 'languageSet':
+      return { ...state, language: action.language };
     case 'notesChanged':
       return { ...state, notes: action.notes };
     case 'sessionFinished': {

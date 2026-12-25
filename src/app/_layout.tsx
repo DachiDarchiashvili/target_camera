@@ -3,10 +3,12 @@ import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { I18nextProvider } from 'react-i18next';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Colors } from '@/constants/theme';
+import i18n from '@/i18n';
 import { AppStoreProvider } from '@/store/AppStore';
 import { WatchProvider } from '@/store/WatchProvider';
 
@@ -29,11 +31,13 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <AppStoreProvider>
-        <WatchProvider>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background } }} />
-        </WatchProvider>
-      </AppStoreProvider>
+      <I18nextProvider i18n={i18n}>
+        <AppStoreProvider>
+          <WatchProvider>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.background } }} />
+          </WatchProvider>
+        </AppStoreProvider>
+      </I18nextProvider>
     </GestureHandlerRootView>
   );
 }

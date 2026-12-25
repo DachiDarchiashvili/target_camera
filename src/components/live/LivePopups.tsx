@@ -1,11 +1,14 @@
 import { useState, type Dispatch } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { BottomSheet } from '@/components/BottomSheet';
 import { Button } from '@/components/Button';
+import { LanguageList } from '@/components/LanguageList';
 import { Popup } from '@/components/Popup';
 import { Colors, Fonts } from '@/constants/theme';
 import type { LivePopup } from '@/domain/liveLayers';
+import type { LanguageCode } from '@/i18n/languages';
 import { cameraNative } from '@/native/cameraNative';
 import type { Action, HitEffect } from '@/store/reducer';
 
@@ -23,6 +26,7 @@ type Props = {
   dispatch: Dispatch<Action>;
   perGroup: number;
   hitEffect: HitEffect;
+  language: LanguageCode;
   /** How many hits are on the target. */
   hits: number;
   onClear: () => void;
@@ -31,7 +35,8 @@ type Props = {
   resetting: boolean;
 };
 
-export function LivePopups({ popup, onClose, dispatch, perGroup, hitEffect, hits, onClear, onReset, resetting }: Props) {
+export function LivePopups({ popup, onClose, dispatch, perGroup, hitEffect, language, hits, onClear, onReset, resetting }: Props) {
+  const { t } = useTranslation();
   const setPerGroup = (next: number) => dispatch({ type: 'perGroupChanged', perGroup: next });
   return (
     <>
@@ -52,6 +57,17 @@ export function LivePopups({ popup, onClose, dispatch, perGroup, hitEffect, hits
       <Popup visible={popup === 'effects'} onClose={onClose} title="Hit effects">
         <Effects value={hitEffect} onChange={(value) => dispatch({ type: 'hitEffectSet', value })} />
         <Button variant="primary" label="Done" onPress={onClose} />
+      </Popup>
+
+      <Popup visible={popup === 'language'} onClose={onClose} title={t('language.title')}>
+        <LanguageList
+          value={language}
+          onChange={(next) => {
+            dispatch({ type: 'languageSet', language: next });
+            onClose();
+          }}
+        />
+        <Button label={t('common.cancel')} onPress={onClose} />
       </Popup>
 
       <BottomSheet visible={popup === 'clear'} onClose={onClose} title="Clear and keep shooting?">

@@ -1,4 +1,4 @@
-export type LivePopup = 'group' | 'effects' | 'clear' | 'reset';
+export type LivePopup = 'group' | 'effects' | 'language' | 'clear' | 'reset';
 
 /** What is open over the live view. A popup lies over the menu it was opened from. */
 export type LiveLayers = { menu: 'main' | 'options' | null; popup: LivePopup | null };

@@ -13,6 +13,10 @@ describe('closeTop', () => {
     expect(closeTop(none!)).toBeNull();
   });
 
+  it('goes back to Options from the language popup', () => {
+    expect(closeTop({ menu: 'options', popup: 'language' })).toEqual({ menu: 'options', popup: null });
+  });
+
   it('goes back to the main menu from a popup opened there', () => {
     expect(closeTop({ menu: 'main', popup: 'clear' })).toEqual({ menu: 'main', popup: null });
   });

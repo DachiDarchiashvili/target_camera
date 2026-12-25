@@ -1,13 +1,13 @@
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
 
 import type { ManualDetails, StepId, StepStatus, StepUpdate } from '@/camera/types';
 import type { Credentials } from '@/onvif/security';
 import { BottomSheet } from '@/components/BottomSheet';
 import { Button } from '@/components/Button';
 import { Field } from '@/components/Field';
+import { Logo } from '@/components/Logo';
 import { ProgressHeader } from '@/components/ProgressHeader';
 import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
@@ -49,7 +49,14 @@ const skipAutomatic = (steps: Steps): Steps => {
   return { ...initialSteps, saved: skip(steps.saved), discover: skip(steps.discover) };
 };
 
-export default function StartScreen() {
+export default function Index() {
+  const { state } = useAppStore();
+  // The start screen is not rendered before then, so no camera is looked for behind the selector.
+  if (state.language === null) return <Redirect href="/language" />;
+  return <StartScreen />;
+}
+
+function StartScreen() {
   const { state, dispatch, camera } = useAppStore();
   const [run, setRun] = useState<Run | null>({ manual: null, credentials: null });
   const [steps, setSteps] = useState(initialSteps);
@@ -247,19 +254,6 @@ export default function StartScreen() {
         <Button label="Back" onPress={() => setSheet('setup')} />
       </BottomSheet>
     </Screen>
-  );
-}
-
-function Logo() {
-  return (
-    <Svg width={120} height={120} viewBox="0 0 120 120">
-      <Circle cx={60} cy={60} r={56} fill="none" stroke={Colors.border} strokeWidth={1.5} />
-      <Circle cx={60} cy={60} r={38} fill="none" stroke={Colors.borderStrong} strokeWidth={1.5} />
-      <Circle cx={60} cy={60} r={20} fill="none" stroke={Colors.accent} strokeWidth={2} />
-      <Path d="M60 0v34M60 86v34M0 60h34M86 60h34" stroke={Colors.accent} strokeWidth={2} />
-      <Circle cx={66} cy={55} r={5} fill={Colors.hit} />
-      <Circle cx={55} cy={66} r={5} fill={Colors.hit} fillOpacity={0.55} />
-    </Svg>
   );
 }
 

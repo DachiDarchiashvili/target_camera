@@ -15,6 +15,7 @@ const settings: SavedSettings = {
   lastGroupOnly: true,
   hitEffect: 'audio',
   streamAudio: true,
+  language: 'ka',
 };
 
 describe('saved settings', () => {
@@ -67,5 +68,13 @@ describe('saved settings', () => {
       hitEffect: 'audio',
       streamAudio: true,
     });
+  });
+
+  it('ignores a language the app does not have', () => {
+    expect(parseSettings('{"version":1,"language":"xx"}')).toEqual({});
+  });
+
+  it('keeps no language before one is chosen', () => {
+    expect(parseSettings(serializeSettings({ ...settings, language: null }))).not.toHaveProperty('language');
   });
 });

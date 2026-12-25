@@ -342,3 +342,20 @@ describe('setup reset', () => {
     expect(next.history).toEqual(saved.history);
   });
 });
+
+describe('language', () => {
+  it('is null until chosen', () => {
+    expect(initialState.language).toBeNull();
+  });
+
+  it('is stored when chosen', () => {
+    expect(run({ type: 'languageSet', language: 'ka' }).language).toBe('ka');
+  });
+
+  it('is kept by a reset', () => {
+    const chosen = reducer(oneHit, { type: 'languageSet', language: 'ka' });
+    const reset = reducer(chosen, { type: 'setupReset', id: 's', now: '2026-12-26T10:00:00Z', imageUri: null });
+    expect(reset.language).toBe('ka');
+    expect(reset.setup).toBeNull();
+  });
+});
