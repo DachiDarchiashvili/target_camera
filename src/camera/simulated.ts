@@ -1,5 +1,6 @@
 import { applyHomography, type Point, type Quad } from '@/domain/geometry';
 
+import { t } from '@/i18n';
 import { createScene, type Scene } from './scene';
 import type { CameraSource, StepUpdate } from './types';
 
@@ -11,19 +12,23 @@ export const fromDesign = (points: [number, number][]): Quad =>
 
 export type SimulatedCamera = CameraSource & { scene: Scene; fireTestShot: () => void };
 
-const videoSteps: StepUpdate[] = [
-  { id: 'video', status: 'working', detail: 'Waiting for the first frames' },
-  { id: 'video', status: 'done', detail: 'Frames are coming in' },
+// Made on each run, so that they are in the language chosen at that moment.
+const videoSteps = (): StepUpdate[] => [
+  { id: 'video', status: 'working', detail: t('connect.idle.video') },
+  { id: 'video', status: 'done', detail: t('camera.framesComing') },
 ];
 
-const automaticSteps: StepUpdate[] = [
-  { id: 'saved', status: 'working', detail: 'Checking 192.168.1.64' },
-  { id: 'saved', status: 'failed', detail: '192.168.1.64 did not respond' },
-  { id: 'discover', status: 'working', detail: 'Looking for ONVIF cameras…' },
-  { id: 'discover', status: 'done', detail: 'Camera found' },
-  { id: 'login', status: 'done', detail: 'No login needed' },
-  ...videoSteps,
-];
+const automaticSteps = (): StepUpdate[] => {
+  const host = '192.168.1.64';
+  return [
+    { id: 'saved', status: 'working', detail: t('camera.checkingSimulated', { host }) },
+    { id: 'saved', status: 'failed', detail: t('camera.noResponse', { host }) },
+    { id: 'discover', status: 'working', detail: t('camera.looking') },
+    { id: 'discover', status: 'done', detail: t('camera.cameraFound') },
+    { id: 'login', status: 'done', detail: t('camera.noLoginNeeded') },
+    ...videoSteps(),
+  ];
+};
 
 export function createSimulatedCamera({
   stepMs = 1200,
@@ -50,8 +55,8 @@ export function createSimulatedCamera({
   return {
     frame: { width: 2560, height: 2780 },
     scene,
-    connect: (on) => play(automaticSteps, on),
-    connectManual: (_details, on) => play(videoSteps, on),
+    connect: (on) => play(automaticSteps(), on),
+    connectManual: (_details, on) => play(videoSteps(), on),
     // Nothing is remembered.
     forget: () => {},
     dispose: () => listeners.clear(),

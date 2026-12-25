@@ -2,6 +2,7 @@ import { warpFor, type Calibration, type Warp } from '@/domain/calibration';
 import { createDetector, defaultConfig, gridFor, isMoved, step, type DetectorStatus } from '@/domain/detector';
 import type { Point } from '@/domain/geometry';
 import type { Grey } from '@/domain/grey';
+import { t } from '@/i18n';
 import { later } from '@/timers';
 
 export type Detection = {
@@ -80,7 +81,7 @@ export function startDetection({
       if (stopped) return false;
       // Pictures went missing, so what was seen before cannot be trusted to match what comes next.
       pause();
-      show({ ...shown, error: e instanceof Error ? e.message : 'No picture from the camera' });
+      show({ ...shown, error: e instanceof Error ? e.message : t('calibrate.noPicture') });
       return false;
     }
   };

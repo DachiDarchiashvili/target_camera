@@ -38,9 +38,10 @@ type CameraNative = {
   publishState(json: string): Promise<void>;
   /**
    * Keeps the app running off the screen, under a notification with these words. Call again to change
-   * them. The first call needs the app on the screen.
+   * them. The first call needs the app on the screen. `channelName` is what Android's settings call
+   * this kind of notification, and `stopLabel` is its button.
    */
-  showWatching(title: string, text: string): Promise<void>;
+  showWatching(title: string, text: string, channelName: string, stopLabel: string): Promise<void>;
   endWatching(): Promise<void>;
   /** Resolves after `ms`, also in the background, where JavaScript timers can stop. */
   wait(ms: number): Promise<void>;

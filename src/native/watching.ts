@@ -12,9 +12,9 @@ AppRegistry.registerHeadlessTask('WatchTarget', () => () =>
 );
 
 /** Keeps the app working off the screen, or changes the words of its notification. */
-export async function showWatching(title: string, text: string): Promise<void> {
+export async function showWatching(title: string, text: string, channelName: string, stopLabel: string): Promise<void> {
   active = true;
-  await cameraNative?.showWatching(title, text);
+  await cameraNative?.showWatching(title, text, channelName, stopLabel);
 }
 
 export async function endWatching(): Promise<void> {

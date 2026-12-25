@@ -1,4 +1,5 @@
 import type { Warp } from '@/domain/calibration';
+import { t } from '@/i18n';
 import { buildProbe } from '@/onvif/discovery';
 import { cameraNative } from '@/native/cameraNative';
 
@@ -29,7 +30,7 @@ export function createCamera(
     forget: saved.forget,
     probe: () =>
       native.probeOnvif(buildProbe(randomId()), PROBE_MS).catch(() => {
-        throw new Error('Could not search the network. Is Wi-Fi on?');
+        throw new Error(t('camera.searchNetwork'));
       }),
     env: { post: httpTransport, now: Date.now, random: Math.random },
     video: {
@@ -68,7 +69,7 @@ export function createCamera(
       const bytes = await native.captureGray(warp.src, warp.dst, warp.outWidth, warp.outHeight);
       const data = new Uint8Array(bytes);
       if (data.length !== warp.outWidth * warp.outHeight) {
-        throw new Error('The camera sent a grey picture of the wrong size');
+        throw new Error(t('camera.greySize'));
       }
       return { width: warp.outWidth, height: warp.outHeight, data };
     },

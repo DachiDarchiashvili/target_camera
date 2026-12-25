@@ -1,3 +1,5 @@
+import { t } from '@/i18n';
+
 import { securityHeader, type Credentials } from './security';
 import {
   getCapabilities,
@@ -69,14 +71,14 @@ export async function connectOnvif(
     try {
       reply = await env.post(url, request(body, header));
     } catch {
-      throw new OnvifError('unreachable', `Could not reach ${host}`);
+      throw new OnvifError('unreachable', t('camera.unreachable', { host }));
     }
     const fault = parseFault(reply.text);
     if (reply.status === 401 || fault?.notAuthorized) {
-      throw new OnvifError('auth', fault?.reason ?? 'The camera wants a login');
+      throw new OnvifError('auth', fault?.reason ?? t('camera.wantsLogin'));
     }
     if (fault || reply.status < 200 || reply.status >= 300) {
-      throw new OnvifError('protocol', fault?.reason ?? `The camera answered with status ${reply.status}`);
+      throw new OnvifError('protocol', fault?.reason ?? t('camera.badStatus', { status: reply.status }));
     }
     return reply.text;
   };
@@ -98,11 +100,11 @@ export async function connectOnvif(
   const profiles = parseProfiles(await call(mediaUrl, getProfiles));
   // The main stream is the largest picture.
   const profile = profiles.sort((a, b) => b.width * b.height - a.width * a.height)[0];
-  if (!profile) throw new OnvifError('protocol', 'The camera lists no video stream');
+  if (!profile) throw new OnvifError('protocol', t('camera.noStream'));
 
   const advertisedUri = parseStreamUri(await call(mediaUrl, getStreamUri(profile.token)));
   const uri = advertisedUri && /^rtsps?:\/\//i.test(advertisedUri) ? safeRehost(advertisedUri, host) : null;
-  if (!uri) throw new OnvifError('protocol', 'The camera gave no usable stream address');
+  if (!uri) throw new OnvifError('protocol', t('camera.noStreamAddress'));
 
   return { uri, profile, mediaUrl };
 }

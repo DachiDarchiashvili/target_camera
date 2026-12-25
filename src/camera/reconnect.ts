@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { later } from '@/timers';
 
 /** What the video link is doing, for the screen. */
@@ -51,7 +52,7 @@ export function createReconnector({ attempt, onChange, delaysMs = [500, 1000, 20
         onChange({ state: 'live' });
         return;
       } catch (error) {
-        detail = error instanceof Error ? error.message : 'The video did not come back';
+        detail = error instanceof Error ? error.message : t('camera.notBack');
         tries++;
       }
     }

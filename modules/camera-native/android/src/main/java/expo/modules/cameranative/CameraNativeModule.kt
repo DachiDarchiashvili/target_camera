@@ -130,9 +130,9 @@ class CameraNativeModule : Module() {
     }
 
     // Keeps the app running off the screen, under a notification with these words.
-    AsyncFunction("showWatching") { title: String, text: String ->
+    AsyncFunction("showWatching") { title: String, text: String, channelName: String, stopLabel: String ->
       val context = appContext.reactContext ?: throw IllegalStateException("The app is not ready yet")
-      WatchService.show(context.applicationContext, title, text)
+      WatchService.show(context.applicationContext, title, text, channelName, stopLabel)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("endWatching") {

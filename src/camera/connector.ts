@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { connectOnvif, OnvifError, type Env, type Stream } from '@/onvif/client';
 import { parseProbeMatches, type DiscoveredDevice } from '@/onvif/discovery';
 import type { Credentials } from '@/onvif/security';
@@ -70,8 +71,6 @@ type SignIn = {
   onLoggedIn?: () => void;
 };
 
-const NO_VIDEO_NOTE = 'Video is not available in this build.';
-
 const messageOf = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
 const encodingName = (encoding: string) => encoding.replace(/^H(\d+)$/, 'H.$1');
 const nameOf = (device: { name: string | null }, fallback: string) => device.name ?? fallback;
@@ -112,20 +111,20 @@ export function createConnector({ probe, env, video, saved, remember, forget }: 
     if (run.cancelled) return;
     const { width, height } = profile;
     const encoding = profile.encoding === 'unknown' ? '' : encodingName(profile.encoding);
-    run.emit({ id: 'video', status: 'working', detail: 'Waiting for the first frames…' });
+    run.emit({ id: 'video', status: 'working', detail: t('camera.waitingFrames') });
     if (!link) {
       const what = [width ? `${width}×${height}` : '', encoding].filter(Boolean).join(' ');
-      run.emit({ id: 'video', status: 'done', detail: `Stream found${what ? `: ${what}` : ''}. ${NO_VIDEO_NOTE}` });
+      run.emit({ id: 'video', status: 'done', detail: what ? t('camera.streamFoundAs', { what }) : t('camera.streamFound') });
       return;
     }
     run.startingVideo = true;
     try {
       const size = await link.play({ url: withCredentials(uri, credentials), width, height });
       if (!size) return;
-      const detail = `Video is playing: ${size.width}×${size.height}${encoding && ` ${encoding}`}`;
-      run.emit({ id: 'video', status: 'done', detail });
+      const picture = `${size.width}×${size.height}${encoding && ` ${encoding}`}`;
+      run.emit({ id: 'video', status: 'done', detail: t('camera.playing', { picture }) });
     } catch (error) {
-      run.emit({ id: 'video', status: 'failed', detail: messageOf(error, 'The video did not start') });
+      run.emit({ id: 'video', status: 'failed', detail: messageOf(error, t('camera.videoNotStarted')) });
     } finally {
       run.startingVideo = false;
     }
@@ -133,7 +132,7 @@ export function createConnector({ probe, env, video, saved, remember, forget }: 
 
   /** Logs in, finds the stream and plays it; throws an OnvifError when the login does not get through. */
   const signIn = async (run: Run, { serviceUrl, device, credentials, onLoggedIn }: SignIn) => {
-    run.emit({ id: 'login', status: 'working', detail: credentials ? 'Logging in…' : 'Checking whether a login is needed…' });
+    run.emit({ id: 'login', status: 'working', detail: t(credentials ? 'connect.loggingIn' : 'camera.checkingLogin') });
     const result = await connectOnvif(env, serviceUrl, credentials);
     if (run.cancelled) return;
     stream = result;
@@ -144,7 +143,7 @@ export function createConnector({ probe, env, video, saved, remember, forget }: 
       username: credentials?.username ?? '',
       password: credentials?.password ?? '',
     });
-    run.emit({ id: 'login', status: 'done', detail: credentials ? `Logged in as ${credentials.username}` : 'No login needed' });
+    run.emit({ id: 'login', status: 'done', detail: credentials ? t('camera.loggedIn', { username: credentials.username }) : t('camera.noLoginNeeded') });
     onLoggedIn?.();
     await playVideo(run, result, credentials);
   };
@@ -154,7 +153,9 @@ export function createConnector({ probe, env, video, saved, remember, forget }: 
       run.emit({ id: 'login', status: 'failed', detail: error.message });
       return;
     }
-    const detail = credentials ? 'Wrong username or password' : `${hostOf(serviceUrl) || serviceUrl} needs a login`;
+    const detail = credentials
+      ? t('camera.wrongLogin')
+      : t('camera.needsLogin', { host: hostOf(serviceUrl) || serviceUrl });
     run.emit({ id: 'login', status: 'failed', needsLogin: true, detail });
   };
 
@@ -169,7 +170,7 @@ export function createConnector({ probe, env, video, saved, remember, forget }: 
 
   const connectTyped = async (run: Run, typed: string, credentials: Credentials | null) => {
     if (!typed) {
-      run.emit({ id: 'login', status: 'failed', detail: 'Enter the camera address' });
+      run.emit({ id: 'login', status: 'failed', detail: t('camera.enterAddress') });
       return;
     }
     const serviceUrl = serviceUrlFor(typed);
@@ -182,21 +183,21 @@ export function createConnector({ probe, env, video, saved, remember, forget }: 
       mediaUrl: '',
       profile: { token: '', name: 'Typed address', encoding: 'unknown', width: 0, height: 0 },
     };
-    run.emit({ id: 'login', status: 'done', detail: 'Not needed for a stream address' });
+    run.emit({ id: 'login', status: 'done', detail: t('camera.notNeededForStream') });
     await playVideo(run, stream, streamLogin(typed, credentials));
   };
 
   /** Tries the camera used last time at its old address. False when it is not there, so it can be searched for. */
   const connectSaved = async (run: Run, known: SavedCamera, typed: Credentials | null): Promise<boolean> => {
     const host = hostOf(known.serviceUrl);
-    run.emit({ id: 'saved', status: 'working', detail: `Checking ${host}…` });
+    run.emit({ id: 'saved', status: 'working', detail: t('camera.checking', { host }) });
     const request: SignIn = {
       serviceUrl: known.serviceUrl,
       device: known,
       credentials: typed ?? (known.username ? { username: known.username, password: known.password } : null),
       onLoggedIn: () => {
-        run.emit({ id: 'saved', status: 'done', detail: `${nameOf(known, 'Camera')} at ${host}` });
-        run.emit({ id: 'discover', status: 'done', detail: 'Not needed' });
+        run.emit({ id: 'saved', status: 'done', detail: t('camera.savedAt', { name: nameOf(known, t('camera.camera')), host }) });
+        run.emit({ id: 'discover', status: 'done', detail: t('camera.notNeeded') });
       },
     };
     try {
@@ -206,14 +207,14 @@ export function createConnector({ probe, env, video, saved, remember, forget }: 
       if (!(error instanceof OnvifError)) throw error;
       if (run.cancelled) return true;
       if (error.kind !== 'auth') {
-        run.emit({ id: 'login', status: 'waiting', detail: 'Only if the camera asks for one' });
-        run.emit({ id: 'saved', status: 'failed', detail: `${host} did not respond` });
+        run.emit({ id: 'login', status: 'waiting', detail: t('connect.idle.login') });
+        run.emit({ id: 'saved', status: 'failed', detail: t('camera.noResponse', { host }) });
         return false;
       }
       // A login that no longer works is asked for again, on this same camera.
       found = known;
-      run.emit({ id: 'saved', status: 'failed', detail: `${host} did not accept the saved login` });
-      run.emit({ id: 'discover', status: 'failed', detail: 'Skipped' });
+      run.emit({ id: 'saved', status: 'failed', detail: t('camera.savedLoginRefused', { host }) });
+      run.emit({ id: 'discover', status: 'failed', detail: t('connect.skipped') });
       reportLoginFailure(run, error, request);
       return true;
     }
@@ -221,17 +222,13 @@ export function createConnector({ probe, env, video, saved, remember, forget }: 
 
   /** Searches the network. Null, with the reason reported, when no camera answers. */
   const search = async (run: Run): Promise<DiscoveredDevice[] | null> => {
-    run.emit({ id: 'discover', status: 'working', detail: 'Looking for ONVIF cameras…' });
+    run.emit({ id: 'discover', status: 'working', detail: t('camera.looking') });
     try {
       const devices = distinctDevices(await probe());
       if (devices.length > 0) return devices;
-      run.emit({
-        id: 'discover',
-        status: 'failed',
-        detail: 'No camera answered. Check that it is powered and on the same Wi-Fi.',
-      });
+      run.emit({ id: 'discover', status: 'failed', detail: t('camera.noAnswer') });
     } catch (error) {
-      run.emit({ id: 'discover', status: 'failed', detail: messageOf(error, 'The search failed') });
+      run.emit({ id: 'discover', status: 'failed', detail: messageOf(error, t('camera.searchFailed')) });
     }
     return null;
   };
@@ -240,7 +237,7 @@ export function createConnector({ probe, env, video, saved, remember, forget }: 
     // Given a login after one was asked for, the camera is already known.
     if (found && credentials) {
       const device = found;
-      const detail = `Found ${nameOf(device, 'a camera')} at ${hostOf(device.serviceUrl)}`;
+      const detail = t('camera.found', { name: nameOf(device, t('camera.aCamera')), host: hostOf(device.serviceUrl) });
       run.emit({ id: 'discover', status: 'done', detail });
       await signInOrReport(run, { serviceUrl: device.serviceUrl, device, credentials });
       return;
@@ -248,7 +245,7 @@ export function createConnector({ probe, env, video, saved, remember, forget }: 
     found = null;
 
     const known = saved?.() ?? null;
-    if (!known) run.emit({ id: 'saved', status: 'failed', detail: 'No saved camera yet' });
+    if (!known) run.emit({ id: 'saved', status: 'failed', detail: t('camera.noSaved') });
     else if (await connectSaved(run, known, credentials)) return;
     if (run.cancelled) return;
 
@@ -258,13 +255,17 @@ export function createConnector({ probe, env, video, saved, remember, forget }: 
     const same = known ? devices.find((d) => d.id === known.id) : undefined;
     const device = same ?? devices[0];
     found = device;
-    const more = devices.length > 1 ? ` (and ${devices.length - 1} more)` : '';
     const host = hostOf(device.serviceUrl);
-    run.emit({ id: 'discover', status: 'done', detail: `Found ${nameOf(device, 'a camera')} at ${host}${more}` });
+    const name = nameOf(device, t('camera.aCamera'));
+    const detail =
+      devices.length > 1
+        ? t('camera.foundMore', { name, host, count: devices.length - 1 })
+        : t('camera.found', { name, host });
+    run.emit({ id: 'discover', status: 'done', detail });
     // The saved login is never sent to an address found only by asking the network: any device can
     // claim a camera's identity. The user confirms the new address by logging in again.
     if (same && !credentials) {
-      const detail = `${nameOf(same, 'The saved camera')} is now at ${host}. Log in to confirm it`;
+      const detail = t('camera.moved', { name: nameOf(same, t('camera.theSavedCamera')), host });
       run.emit({ id: 'login', status: 'failed', needsLogin: true, detail });
       return;
     }
@@ -287,7 +288,7 @@ export function createConnector({ probe, env, video, saved, remember, forget }: 
           ? connectTyped(run, input.address.trim(), input.credentials)
           : connectAutomatically(run, input.credentials);
       work.catch((error) => {
-        run.emit({ id: 'login', status: 'failed', detail: messageOf(error, 'Something went wrong') });
+        run.emit({ id: 'login', status: 'failed', detail: messageOf(error, t('camera.wentWrong')) });
       });
       return () => {
         run.cancelled = true;

@@ -1,5 +1,6 @@
 import { usePathname } from 'expo-router';
 import { createContext, use, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import type { Detection } from '@/camera/detectionLoop';
 import type { Link } from '@/camera/reconnect';
@@ -46,14 +47,16 @@ export function WatchProvider({ children }: { children: ReactNode }) {
     onHit: (point) => dispatch({ type: 'hitAdded', point, detected: true }),
   });
 
-  const shots = log.hits.length;
-  const title = link.state === 'reconnecting' ? 'Video lost. Reconnecting…' : 'Watching for holes';
-  const text = shots === 1 ? '1 shot' : `${shots} shots`;
+  const { t } = useTranslation();
+  const title = t(link.state === 'reconnecting' ? 'watching.reconnecting' : 'watching.title');
+  const text = t('live.shots', { count: log.hits.length });
+  const channelName = t('watching.channel');
+  const stopLabel = t('watching.stop');
   const [allowed, setAllowed] = useState(false);
   useEffect(() => {
     // `allowed` is here to show the notification again once the user has agreed to see it.
-    if (on) showWatching(title, text).catch(() => {});
-  }, [on, title, text, allowed]);
+    if (on) showWatching(title, text, channelName, stopLabel).catch(() => {});
+  }, [on, title, text, channelName, stopLabel, allowed]);
   useEffect(() => {
     if (!on) return;
     askForNotifications().then(setAllowed, () => {});

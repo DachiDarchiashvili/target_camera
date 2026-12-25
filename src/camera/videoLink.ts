@@ -1,3 +1,5 @@
+import { t } from '@/i18n';
+
 import { createReconnector, type Link } from './reconnect';
 
 export type FrameSize = { width: number; height: number };
@@ -109,7 +111,7 @@ export function createVideoLink(video: Video, onChange: (link: Link) => void) {
       if (!stopped) return;
       playing = stopped;
       stopped = null;
-      reconnector.lost('Starting the video again');
+      reconnector.lost(t('camera.restarting'));
     },
     /** Tries to bring a lost video back now. */
     retryNow: () => reconnector.retryNow(),
