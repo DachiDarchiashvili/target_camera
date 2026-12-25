@@ -32,7 +32,8 @@ export function WatchProvider({ children }: { children: ReactNode }) {
   const calibrating = usePathname().startsWith('/calibrate');
   const link = useLink(camera);
 
-  const on = watching && link.state !== 'stopped' && camera.captureGray !== undefined;
+  // Without a calibration there is nothing to watch, and no notification should say there is.
+  const on = watching && calibration !== null && link.state !== 'stopped' && camera.captureGray !== undefined;
   const { detection, relearn } = useDetection({
     camera,
     calibration,

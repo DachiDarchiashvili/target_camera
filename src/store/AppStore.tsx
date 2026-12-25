@@ -13,7 +13,7 @@ import { createCamera } from '@/camera/create';
 import type { CameraSource } from '@/camera/types';
 import { handoffSnapshot } from '@/domain/handoff';
 import { cameraNative } from '@/native/cameraNative';
-import { load, saveCamera, saveRun, saveSettings, type Loaded } from '@/persistence/storage';
+import { forgetCamera, load, saveCamera, saveRun, saveSettings, type Loaded } from '@/persistence/storage';
 import { later } from '@/timers';
 
 import { emptyLog } from '@/domain/hits';
@@ -58,6 +58,10 @@ function Provider({ loaded, children }: { loaded: Loaded; children: ReactNode })
       remember: (c) => {
         known = c;
         saveCamera(c).catch(() => {});
+      },
+      forget: () => {
+        known = null;
+        forgetCamera().catch(() => {});
       },
     });
   });

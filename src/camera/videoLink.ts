@@ -77,6 +77,14 @@ export function createVideoLink(video: Video, onChange: (link: Link) => void) {
       return frameSize;
     },
     halt,
+    /** Ends the video for good: nothing is left to resume. */
+    forget() {
+      halt();
+      frameSize = null;
+      if (!stopped) return;
+      stopped = null;
+      onChange({ state: 'live' });
+    },
     /** Plays a new stream. Resolves with its picture size, or null when something newer took over. */
     async play(target: Target): Promise<FrameSize | null> {
       if (!(await start(target))) return null;

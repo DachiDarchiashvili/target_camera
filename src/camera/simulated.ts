@@ -52,6 +52,8 @@ export function createSimulatedCamera({
     scene,
     connect: (on) => play(automaticSteps, on),
     connectManual: (_details, on) => play(videoSteps, on),
+    // Nothing is remembered.
+    forget: () => {},
     dispose: () => listeners.clear(),
     onHit(listener) {
       listeners.add(listener);

@@ -35,6 +35,8 @@ export type Connector = {
   /** Stops the video until `resume`. */
   stop(): void;
   resume(): void;
+  /** Ends the video and any attempt under way, and forgets the camera and its stored login. */
+  forget(): void;
   /** Ends everything; the connector is not used again. */
   dispose(): void;
 };
@@ -47,6 +49,8 @@ type Deps = {
   saved?: () => SavedCamera | null;
   /** Called after a login to a camera works, so it can be remembered. */
   remember?: (camera: SavedCamera) => void;
+  /** Deletes the remembered camera. */
+  forget?: () => void;
   /** Without it the connection stops at finding the stream's address. */
   video?: Video;
 };
@@ -94,10 +98,12 @@ function distinctDevices(replies: string[]): DiscoveredDevice[] {
   return [...byId.values()];
 }
 
-export function createConnector({ probe, env, video, saved, remember }: Deps): Connector {
+export function createConnector({ probe, env, video, saved, remember, forget }: Deps): Connector {
   /** The camera a login was asked for, so it need not be searched for again. */
   let found: DiscoveredDevice | null = null;
   let stream: Stream | null = null;
+  /** The latest attempt. */
+  let current: Run | null = null;
   const listeners = new Set<(link: Link) => void>();
   const link = video && createVideoLink(video, (state) => listeners.forEach((l) => l(state)));
 
@@ -198,6 +204,7 @@ export function createConnector({ probe, env, video, saved, remember }: Deps): C
       return true;
     } catch (error) {
       if (!(error instanceof OnvifError)) throw error;
+      if (run.cancelled) return true;
       if (error.kind !== 'auth') {
         run.emit({ id: 'login', status: 'waiting', detail: 'Only if the camera asks for one' });
         run.emit({ id: 'saved', status: 'failed', detail: `${host} did not respond` });
@@ -274,6 +281,7 @@ export function createConnector({ probe, env, video, saved, remember }: Deps): C
           if (!run.cancelled) on(update);
         },
       };
+      current = run;
       const work =
         input.kind === 'manual'
           ? connectTyped(run, input.address.trim(), input.credentials)
@@ -301,6 +309,13 @@ export function createConnector({ probe, env, video, saved, remember }: Deps): C
     retryNow: () => link?.retryNow(),
     stop: () => link?.stop(),
     resume: () => link?.resume(),
+    forget() {
+      if (current) current.cancelled = true;
+      found = null;
+      stream = null;
+      link?.forget();
+      forget?.();
+    },
     dispose: () => {
       listeners.clear();
       link?.dispose();

@@ -68,3 +68,5 @@ export const saveRun = (run: SavedRun): Promise<void> => AsyncStorage.setItem(RU
 
 export const saveCamera = (camera: SavedCamera): Promise<void> =>
   SecureStore.setItemAsync(CAMERA_KEY, JSON.stringify(camera));
+
+export const forgetCamera = (): Promise<void> => SecureStore.deleteItemAsync(CAMERA_KEY);

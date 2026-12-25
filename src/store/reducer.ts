@@ -70,7 +70,9 @@ export type Action =
   | { type: 'notesChanged'; notes: string }
   /** Saves this run as a finished session and starts a new one. `now` is an ISO time. */
   | { type: 'sessionFinished'; id: string; now: string; imageUri: string | null }
-  | { type: 'sessionDeleted'; id: string };
+  | { type: 'sessionDeleted'; id: string }
+  /** Saves this run as a finished session, then forgets the setup and calibration. */
+  | { type: 'setupReset'; id: string; now: string; imageUri: string | null };
 
 const liveString = ({ calibration, log }: AppState): ShotString[] =>
   calibration && log.hits.length
@@ -161,6 +163,18 @@ export function reducer(state: AppState, action: Action): AppState {
     }
     case 'sessionDeleted':
       return { ...state, history: state.history.filter((s) => s.id !== action.id) };
+    case 'setupReset':
+      // The session is built first: it needs the setup and the calibration.
+      return {
+        ...reducer(state, { ...action, type: 'sessionFinished' }),
+        setup: null,
+        calibration: null,
+        log: emptyLog,
+        detectedId: null,
+        strings: [],
+        aims: [],
+        notes: '',
+      };
   }
 }
 

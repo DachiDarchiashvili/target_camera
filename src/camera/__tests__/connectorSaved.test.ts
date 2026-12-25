@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { createConnector, type SavedCamera } from '@/camera/connector';
 import type { StepUpdate } from '@/camera/types';
+import type { Video } from '@/camera/videoLink';
+import type { Link } from '@/camera/reconnect';
 import * as fx from '@/onvif/__tests__/fixtures';
 
 const MEDIA = 'http://192.168.1.64/onvif/media_service';
@@ -13,10 +15,13 @@ const saved: SavedCamera = {
   password: 'secret',
 };
 
-function setup(options: { reachable: string[]; loginOk?: boolean; known?: SavedCamera | null }) {
+function setup(options: { reachable: string[]; loginOk?: boolean; known?: SavedCamera | null; video?: Video }) {
   const remembered: SavedCamera[] = [];
   const posted: string[] = [];
+  let forgotten = 0;
   const connector = createConnector({
+    video: options.video,
+    forget: () => forgotten++,
     probe: async () => [fx.defaultProbeMatches],
     saved: () => (options.known === undefined ? saved : options.known),
     remember: (c) => remembered.push(c),
@@ -34,7 +39,7 @@ function setup(options: { reachable: string[]; loginOk?: boolean; known?: SavedC
       },
     },
   });
-  return { connector, remembered, posted };
+  return { connector, remembered, posted, forgotten: () => forgotten };
 }
 
 const play = (connector: ReturnType<typeof setup>['connector']) =>
@@ -90,5 +95,64 @@ describe('saved camera', () => {
     const { connector, remembered } = setup({ reachable: ['192.168.1.64'], known: null });
     await play(connector);
     expect(remembered.at(-1)).toMatchObject({ id: saved.id, username: '' });
+  });
+});
+
+describe('forgetting the camera', () => {
+  const fakeVideo = () => {
+    const video = {
+      stops: 0,
+      start: async () => ({ width: 1920, height: 1080 }),
+      stop: () => {
+        video.stops++;
+      },
+    };
+    return video;
+  };
+  const reachable = ['192.168.1.50', '192.168.1.64'];
+
+  it('forgets the camera and ends the video', async () => {
+    const video = fakeVideo();
+    const { connector, forgotten } = setup({ reachable, video });
+    await play(connector);
+    expect(connector.frameSize).not.toBeNull();
+    connector.forget();
+    expect(video.stops).toBe(1);
+    expect(connector.stream).toBeNull();
+    expect(connector.frameSize).toBeNull();
+    expect(forgotten()).toBe(1);
+  });
+
+  it('is no longer stopped once a stopped video is forgotten', async () => {
+    const { connector } = setup({ reachable, video: fakeVideo() });
+    const links: Link['state'][] = [];
+    connector.watch((link) => links.push(link.state));
+    await play(connector);
+    connector.stop();
+    connector.forget();
+    expect(links).toEqual(['stopped', 'live']);
+  });
+
+  it('does not remember the camera again from a login still under way', async () => {
+    const { connector, remembered } = setup({ reachable });
+    connector.run({ kind: 'auto', credentials: null }, () => {});
+    connector.forget();
+    await new Promise((done) => setTimeout(done, 0));
+    expect(remembered).toEqual([]);
+    expect(connector.stream).toBeNull();
+  });
+
+  it('does not reuse the camera found before', async () => {
+    const { connector } = setup({ reachable, known: null });
+    await play(connector);
+    connector.forget();
+    const updates: StepUpdate[] = [];
+    await new Promise<void>((done) =>
+      connector.run({ kind: 'auto', credentials: { username: 'admin', password: 'new' } }, (u) => {
+        updates.push(u);
+        if (u.id === 'video' && u.status === 'done') done();
+      }),
+    );
+    expect(summary(updates)).toContain('discover:working');
   });
 });

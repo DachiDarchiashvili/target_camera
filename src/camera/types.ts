@@ -43,6 +43,8 @@ export interface CameraSource {
   resume?: () => void;
   /** Adds a simulated bullet hole. Absent for a real camera. */
   fireTestShot?: () => void;
+  /** Ends the video and forgets the camera and its stored login. */
+  forget(): void;
   /** Ends everything; the camera is not used again. */
   dispose(): void;
   /** Runs the automatic connection steps. Returns a cancel function. */

@@ -17,7 +17,7 @@ const randomId = () =>
  * Without the native module (Expo Go) everything is simulated.
  */
 export function createCamera(
-  saved: { get: () => SavedCamera | null; remember: (camera: SavedCamera) => void },
+  saved: { get: () => SavedCamera | null; remember: (camera: SavedCamera) => void; forget: () => void },
 ): CameraSource {
   const simulated = createSimulatedCamera();
   const native = cameraNative;
@@ -26,6 +26,7 @@ export function createCamera(
   const connector = createConnector({
     saved: saved.get,
     remember: saved.remember,
+    forget: saved.forget,
     probe: () =>
       native.probeOnvif(buildProbe(randomId()), PROBE_MS).catch(() => {
         throw new Error('Could not search the network. Is Wi-Fi on?');
@@ -61,6 +62,7 @@ export function createCamera(
     retryNow: connector.retryNow,
     stop: connector.stop,
     resume: connector.resume,
+    forget: connector.forget,
     dispose: connector.dispose,
     captureGray: async (warp: Warp) => {
       const bytes = await native.captureGray(warp.src, warp.dst, warp.outWidth, warp.outHeight);

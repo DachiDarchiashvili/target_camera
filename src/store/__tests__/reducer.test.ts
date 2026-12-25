@@ -245,3 +245,30 @@ describe('detected hit', () => {
     expect(reducer(moved, { type: 'undone' }).detectedId).toBe(1);
   });
 });
+
+describe('setup reset', () => {
+  const reset: Action = { type: 'setupReset', id: 's1', now: '2026-12-26T10:00:00Z', imageUri: null };
+  const withHits = [aimAt(3, 4), { type: 'notesChanged', notes: 'windy' } as Action].reduce(reducer, oneHit);
+
+  it('saves the shots, then forgets the setup', () => {
+    const next = reducer(withHits, reset);
+    expect(next.history).toHaveLength(1);
+    expect(next.history[0]).toMatchObject({ id: 's1', distanceM: 200, notes: 'windy' });
+    expect(next.history[0].strings).toEqual([{ target: { width: 400, height: 400 }, hits: oneHit.log.hits }]);
+    expect(next).toMatchObject({ setup: null, calibration: null, strings: [], aims: [], notes: '', detectedId: null });
+    expect(next.log.hits).toEqual([]);
+  });
+
+  it('saves no empty session', () => {
+    const next = reducer({ ...ready, notes: 'windy' }, reset);
+    expect(next.history).toEqual([]);
+    expect(next).toMatchObject({ setup: null, calibration: null, notes: '' });
+  });
+
+  it('keeps saved sessions and the shooter’s choices', () => {
+    const saved = reducer(oneHit, { type: 'sessionFinished', id: 'old', now: '2026-12-25T10:00:00Z', imageUri: null });
+    const next = reducer({ ...saved, perGroup: 4, hitEffect: 'off', streamAudio: true }, reset);
+    expect(next).toMatchObject({ perGroup: 4, hitEffect: 'off', streamAudio: true, click: saved.click });
+    expect(next.history).toEqual(saved.history);
+  });
+});
