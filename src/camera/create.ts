@@ -2,6 +2,7 @@ import type { Warp } from '@/domain/calibration';
 import { t } from '@/i18n';
 import { buildProbe } from '@/onvif/discovery';
 import { cameraNative } from '@/native/cameraNative';
+import { nativeMessage, worded } from '@/native/nativeErrors';
 
 import { createConnector, type SavedCamera } from './connector';
 import { httpTransport } from './httpTransport';
@@ -34,12 +35,12 @@ export function createCamera(
       }),
     env: { post: httpTransport, now: Date.now, random: Math.random },
     video: {
-      start: (url, width, height) => native.startStream(url, width, height),
+      start: (url, width, height) => worded(native.startStream(url, width, height)),
       stop: () => {
         native.stopStream().catch(() => {});
       },
       onLost: (listener) => {
-        const subscription = native.addListener('onStreamLost', (event) => listener(event.message));
+        const subscription = native.addListener('onStreamLost', (event) => listener(nativeMessage(event)));
         return () => subscription.remove();
       },
     },
@@ -66,7 +67,7 @@ export function createCamera(
     forget: connector.forget,
     dispose: connector.dispose,
     captureGray: async (warp: Warp) => {
-      const bytes = await native.captureGray(warp.src, warp.dst, warp.outWidth, warp.outHeight);
+      const bytes = await worded(native.captureGray(warp.src, warp.dst, warp.outWidth, warp.outHeight));
       const data = new Uint8Array(bytes);
       if (data.length !== warp.outWidth * warp.outHeight) {
         throw new Error(t('camera.greySize'));
@@ -74,6 +75,6 @@ export function createCamera(
       return { width: warp.outWidth, height: warp.outHeight, data };
     },
     capture: (warp?: Warp) =>
-      native.captureFrame(warp?.src ?? [], warp?.dst ?? [], warp?.outWidth ?? 0, warp?.outHeight ?? 0),
+      worded(native.captureFrame(warp?.src ?? [], warp?.dst ?? [], warp?.outWidth ?? 0, warp?.outHeight ?? 0)),
   };
 }

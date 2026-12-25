@@ -2,6 +2,8 @@ import { requireOptionalNativeModule } from 'expo';
 
 import { waitWith } from '@/timers';
 
+import type { NativeFailure } from './nativeErrors';
+
 type Subscription = { remove(): void };
 
 type CameraNative = {
@@ -48,7 +50,7 @@ type CameraNative = {
   /** Leaves the app without closing its screen, however the app was opened. */
   moveToBackground(): Promise<void>;
   /** `onStreamLost` fires once when a playing stream stops sending pictures or fails. */
-  addListener(eventName: 'onStreamLost', listener: (event: { message: string }) => void): Subscription;
+  addListener(eventName: 'onStreamLost', listener: (event: NativeFailure) => void): Subscription;
   /** `onWatchStopped` fires when the user ends the session from the notification or the recent apps. */
   addListener(eventName: 'onWatchStopped', listener: () => void): Subscription;
 };

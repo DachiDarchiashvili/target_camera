@@ -36,7 +36,7 @@ class VideoStream(
   cacheRoot: File,
   private val network: Network?,
   /** Called once on the main thread when a stream that was playing stops sending pictures or fails. */
-  private val onLost: (String) -> Unit = {},
+  private val onLost: (Throwable) -> Unit = {},
 ) {
   // Frames live in their own folder so they can be cleaned up without touching anything else.
   private val cacheDir = File(cacheRoot, "camera-frames").apply {
@@ -140,7 +140,7 @@ class VideoStream(
           height = format.height
         }
         if (width <= 0 || height <= 0) {
-          fail("The camera did not say how big its picture is")
+          fail(AppError.noSize())
           return
         }
         attachReader()
@@ -151,15 +151,16 @@ class VideoStream(
           playWithoutAudio(exo)
           return
         }
-        val message = error.message ?: "The video could not be played"
-        if (started) lose(message) else fail(message)
+        val message = error.message
+        val failure = if (message == null) AppError.unplayable() else IllegalStateException(message)
+        if (started) lose(failure) else fail(failure)
       }
     })
     exo.setMediaSource(factory.createMediaSource(MediaItem.fromUri(url)))
     exo.playWhenReady = true
     exo.prepare()
     // Give up when no picture has arrived in time.
-    main.postDelayed({ if (!started) fail("No video arrived from the camera") }, FIRST_FRAME_MS)
+    main.postDelayed({ if (!started) fail(AppError.noVideo()) }, FIRST_FRAME_MS)
   }
 
   private fun isFromAudio(exo: ExoPlayer, error: PlaybackException): Boolean =
@@ -210,7 +211,7 @@ class VideoStream(
   /** Asks for the next picture. [done] runs on the frame thread. */
   fun capture(src: FloatArray, dst: FloatArray, outWidth: Int, outHeight: Int, done: (Result<CapturedFile>) -> Unit) {
     if (!started) {
-      done(Result.failure(IllegalStateException("The video has not started")))
+      done(Result.failure(AppError.notPlaying()))
       return
     }
     ask(pending, Request(src, dst, outWidth, outHeight, done), done)
@@ -222,20 +223,20 @@ class VideoStream(
       line.add(request)
       // A stalled stream must not leave the caller waiting forever.
       workerHandler.postDelayed({
-        if (line.remove(request)) done(Result.failure(IllegalStateException("No new picture arrived from the camera")))
+        if (line.remove(request)) done(Result.failure(AppError.noNewPicture()))
       }, CAPTURE_MS)
     }
-    if (!asked) done(Result.failure(IllegalStateException(STOPPED)))
+    if (!asked) done(Result.failure(AppError.stopped()))
   }
 
   /** Asks for the next picture as raw grey bytes. [done] runs on the frame thread. */
   fun captureGray(src: FloatArray, dst: FloatArray, outWidth: Int, outHeight: Int, done: (Result<ByteArray>) -> Unit) {
     if (!started) {
-      done(Result.failure(IllegalStateException("The video has not started")))
+      done(Result.failure(AppError.notPlaying()))
       return
     }
     if (outWidth <= 0 || outHeight <= 0 || outWidth * outHeight > MAX_GRAY_PIXELS) {
-      done(Result.failure(IllegalArgumentException("The grey picture size is not usable")))
+      done(Result.failure(AppError.graySize()))
       return
     }
     ask(grayPending, GrayRequest(src, dst, outWidth, outHeight, done), done)
@@ -342,7 +343,7 @@ class VideoStream(
   /** The 3x3 matrix that maps a point of the flat output (`dst`) back to the camera picture (`src`). */
   private fun backTo(src: FloatArray, dst: FloatArray): FloatArray {
     val matrix = Matrix()
-    if (!matrix.setPolyToPoly(dst, 0, src, 0, 4)) throw IllegalArgumentException("The target corners do not make a shape")
+    if (!matrix.setPolyToPoly(dst, 0, src, 0, 4)) throw AppError.targetShape()
     return FloatArray(9).also { matrix.getValues(it) }
   }
 
@@ -370,26 +371,26 @@ class VideoStream(
   }
 
   /** Reports a stream that was playing and no longer is. Runs on the main thread, at most once. */
-  private fun lose(message: String) {
+  private fun lose(failure: Throwable) {
     if (released || lost) return
     lost = true
-    onLost(message)
+    onLost(failure)
   }
 
   /** Raises the alarm when pictures stop arriving without the player noticing, as when Wi-Fi drops. */
   private fun watchForStall() {
     if (released || lost) return
     if (android.os.SystemClock.elapsedRealtime() - lastFrameAt > STALL_MS) {
-      lose("No picture has arrived for ${STALL_MS / 1000} seconds")
+      lose(AppError.stalled(STALL_MS / 1000))
       return
     }
     main.postDelayed({ watchForStall() }, STALL_CHECK_MS)
   }
 
-  private fun fail(message: String) {
+  private fun fail(failure: Throwable) {
     val callback = onStarted
     onStarted = null
-    if (callback != null) main.post { callback(Result.failure(IllegalStateException(message))) }
+    if (callback != null) main.post { callback(Result.failure(failure)) }
   }
 
   /** Stops playback and frees everything. Everyone still waiting is told. Call on the main thread. */
@@ -397,7 +398,7 @@ class VideoStream(
     if (released) return
     released = true
     main.removeCallbacksAndMessages(null)
-    onStarted?.invoke(Result.failure(IllegalStateException(STOPPED)))
+    onStarted?.invoke(Result.failure(AppError.stopped()))
     onStarted = null
     player?.release()
     player = null
@@ -405,9 +406,9 @@ class VideoStream(
     reader = null
     workerHandler.post {
       ending?.close()
-      pending.forEach { it.done(Result.failure(IllegalStateException(STOPPED))) }
+      pending.forEach { it.done(Result.failure(AppError.stopped())) }
       pending.clear()
-      grayPending.forEach { it.done(Result.failure(IllegalStateException(STOPPED))) }
+      grayPending.forEach { it.done(Result.failure(AppError.stopped())) }
       grayPending.clear()
       // Not the whole folder: a stream that replaces this one is already saving there.
       saved.forEach { it.delete() }
@@ -423,6 +424,5 @@ class VideoStream(
     const val KEEP_FILES = 3
     const val MAX_GRAY_PIXELS = 400 * 400
     const val JPEG_QUALITY = 92
-    const val STOPPED = "The video stopped"
   }
 }

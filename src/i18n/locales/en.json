@@ -321,7 +321,19 @@
     "unclearAddress": "The stream address is not clear about which camera it points to",
     "redirect": "The camera sent the request to another address (redirect)",
     "greySize": "The camera sent a grey picture of the wrong size",
-    "wentWrong": "Something went wrong"
+    "wentWrong": "Something went wrong",
+    "refused": "The camera refused the request",
+    "appNotReady": "The app is not ready to play video yet",
+    "videoNotPlaying": "The video has not started",
+    "videoUnplayable": "The video could not be played",
+    "noPictureSize": "The camera did not say how big its picture is",
+    "noVideo": "No video arrived from the camera",
+    "stalled": "No picture has arrived for {{seconds}} seconds",
+    "videoStopped": "The video stopped",
+    "noNewPicture": "No new picture arrived from the camera",
+    "noFrame": "No picture",
+    "graySizeUnusable": "The grey picture size is not usable",
+    "targetShape": "The target corners do not make a shape"
   },
   "watching": {
     "title": "Watching for holes",

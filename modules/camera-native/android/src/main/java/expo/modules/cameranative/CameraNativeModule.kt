@@ -44,21 +44,26 @@ class CameraNativeModule : Module() {
     AsyncFunction("startStream") { url: String, expectedWidth: Int, expectedHeight: Int, promise: Promise ->
       val context = appContext.reactContext
       if (context == null) {
-        promise.reject("E_NOT_READY", "The app is not ready to play video yet", null)
+        reject(promise, AppError.appNotReady())
         return@AsyncFunction
       }
       stream?.stop()
       lateinit var next: VideoStream
-      next = VideoStream(context.applicationContext, appContext.cacheDirectory, wifiNetwork(context)) { message ->
+      next = VideoStream(context.applicationContext, appContext.cacheDirectory, wifiNetwork(context)) { failure ->
         // A stream that was already replaced must not announce its end.
-        if (stream === next) sendEvent("onStreamLost", mapOf("message" to message))
+        if (stream === next) {
+          sendEvent(
+            "onStreamLost",
+            mapOf("code" to failure.code, "message" to failure.message, "seconds" to (failure as? AppError)?.seconds),
+          )
+        }
       }
       stream = next
       next.audioOn = audioOn
       next.start(url, expectedWidth, expectedHeight) { result ->
         result.fold(
           { size -> promise.resolve(mapOf("width" to size.first, "height" to size.second)) },
-          { error -> promise.reject("E_VIDEO", error.message ?: "The video did not start", error) },
+          { error -> reject(promise, error, AppError.notStarted()) },
         )
       }
     }.runOnQueue(Queues.MAIN)
@@ -85,7 +90,7 @@ class CameraNativeModule : Module() {
     AsyncFunction("captureFrame") { src: List<Double>, dst: List<Double>, outWidth: Int, outHeight: Int, promise: Promise ->
       val current = stream
       if (current == null) {
-        promise.reject("E_VIDEO", "The video has not started", null)
+        reject(promise, AppError.notPlaying())
         return@AsyncFunction
       }
       current.capture(
@@ -98,7 +103,7 @@ class CameraNativeModule : Module() {
           { file ->
             promise.resolve(mapOf("uri" to "file://${file.path}", "width" to file.width, "height" to file.height))
           },
-          { error -> promise.reject("E_VIDEO", error.message ?: "No picture", error) },
+          { error -> reject(promise, error, AppError.noPicture()) },
         )
       }
     }
@@ -107,7 +112,7 @@ class CameraNativeModule : Module() {
     AsyncFunction("captureGray") { src: List<Double>, dst: List<Double>, outWidth: Int, outHeight: Int, promise: Promise ->
       val current = stream
       if (current == null) {
-        promise.reject("E_VIDEO", "The video has not started", null)
+        reject(promise, AppError.notPlaying())
         return@AsyncFunction
       }
       current.captureGray(
@@ -118,7 +123,7 @@ class CameraNativeModule : Module() {
       ) { result ->
         result.fold(
           { bytes -> promise.resolve(bytes) },
-          { error -> promise.reject("E_VIDEO", error.message ?: "No picture", error) },
+          { error -> reject(promise, error, AppError.noPicture()) },
         )
       }
     }
@@ -158,6 +163,12 @@ class CameraNativeModule : Module() {
       beeper?.release()
       beeper = null
     }
+  }
+
+  /** Rejects with the failure's code and message; `unexplained` speaks for a failure without a message. */
+  private fun reject(promise: Promise, error: Throwable, unexplained: AppError? = null) {
+    val shown = if (error.message == null && unexplained != null) unexplained else error
+    promise.reject(shown.code, shown.message, error)
   }
 
   private var audioOn = false

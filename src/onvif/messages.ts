@@ -1,3 +1,5 @@
+import { t } from '@/i18n';
+
 import { escapeXml } from './security';
 import { soapBody, text, type Node } from './xml';
 
@@ -60,6 +62,6 @@ export function parseFault(xml: string): Fault | null {
   if (!fault) return null;
   return {
     notAuthorized: /not ?authori[sz]ed/i.test(JSON.stringify(fault)),
-    reason: text(fault.Reason?.Text) ?? text(fault.faultstring) ?? 'The camera refused the request',
+    reason: text(fault.Reason?.Text) ?? text(fault.faultstring) ?? t('camera.refused'),
   };
 }
