@@ -1,5 +1,5 @@
 import { usePathname } from 'expo-router';
-import { createContext, use, useEffect, useState, type ReactNode } from 'react';
+import { createContext, use, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { Detection } from '@/camera/detectionLoop';
 import type { Link } from '@/camera/reconnect';
@@ -14,6 +14,8 @@ import { useAppStore } from './AppStore';
 type Watch = {
   link: Link;
   detection: Detection;
+  /** Whether the camera's stream carries sound. Null until the video plays. */
+  hasAudio: boolean | null;
   /** Learns a new reference from the current picture. Hits are kept. */
   relearn: () => void;
   setWatching: (on: boolean) => void;
@@ -27,7 +29,7 @@ const WatchContext = createContext<Watch | null>(null);
  */
 export function WatchProvider({ children }: { children: ReactNode }) {
   const { state, dispatch, camera } = useAppStore();
-  const { setup, calibration, log, paper } = state;
+  const { setup, calibration, log, paper, streamAudio, hitEffect, detectedId } = state;
   const [watching, setWatching] = useState(false);
   const calibrating = usePathname().startsWith('/calibrate');
   const link = useLink(camera);
@@ -65,7 +67,27 @@ export function WatchProvider({ children }: { children: ReactNode }) {
     return () => subscription?.remove();
   }, [camera]);
 
-  return <WatchContext value={{ link, detection, relearn, setWatching }}>{children}</WatchContext>;
+  useEffect(() => {
+    cameraNative?.setStreamAudio(streamAudio).catch(() => {});
+  }, [streamAudio, link.state]);
+
+  // The link counts as live before the first video too; a session screen means the video has played.
+  const [heard, setHeard] = useState<boolean | null>(null);
+  const playing = watching && link.state === 'live';
+  useEffect(() => {
+    if (playing) cameraNative?.streamHasAudio().then(setHeard, () => {});
+  }, [playing]);
+  const hasAudio = link.state === 'live' ? heard : null;
+
+  // One beep for each newly detected hole; changing the setting alone makes none.
+  const beeped = useRef(detectedId);
+  useEffect(() => {
+    if (detectedId === beeped.current) return;
+    beeped.current = detectedId;
+    if (detectedId !== null && hitEffect === 'audio') cameraNative?.playBeep().catch(() => {});
+  }, [detectedId, hitEffect]);
+
+  return <WatchContext value={{ link, detection, hasAudio, relearn, setWatching }}>{children}</WatchContext>;
 }
 
 function useWatchContext(): Watch {

@@ -13,6 +13,12 @@ type CameraNative = {
    */
   startStream(url: string, expectedWidth: number, expectedHeight: number): Promise<{ width: number; height: number }>;
   stopStream(): Promise<void>;
+  /** Lets the stream's sound be heard or not. Holds for later streams too. Off at first. */
+  setStreamAudio(on: boolean): Promise<void>;
+  /** Whether the playing stream carries sound. */
+  streamHasAudio(): Promise<boolean>;
+  /** A short beep for a new hit. */
+  playBeep(): Promise<void>;
   /**
    * Saves the next frame as a JPEG. With `src`, `dst` (8 numbers each: four points) and an output size,
    * the picture is warped so `src` lands on `dst`. Empty lists and size 0 mean the whole frame.

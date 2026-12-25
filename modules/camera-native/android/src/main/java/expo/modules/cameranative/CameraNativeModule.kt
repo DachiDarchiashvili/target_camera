@@ -1,6 +1,8 @@
 package expo.modules.cameranative
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -25,6 +27,8 @@ class CameraNativeModule : Module() {
     Events("onStreamLost", "onWatchStopped")
 
     OnCreate {
+      // Loading takes a moment, so the beep is loaded long before the first hit.
+      appContext.reactContext?.let { loadBeep(it.applicationContext) }
       WatchService.onStopped = {
         stopStream()
         sendEvent("onWatchStopped")
@@ -50,6 +54,7 @@ class CameraNativeModule : Module() {
         if (stream === next) sendEvent("onStreamLost", mapOf("message" to message))
       }
       stream = next
+      next.audioOn = audioOn
       next.start(url, expectedWidth, expectedHeight) { result ->
         result.fold(
           { size -> promise.resolve(mapOf("width" to size.first, "height" to size.second)) },
@@ -61,6 +66,21 @@ class CameraNativeModule : Module() {
     AsyncFunction("stopStream") {
       stopStream()
     }.runOnQueue(Queues.MAIN)
+
+    // Kept here too, so that a stream started later is as loud as the last one.
+    AsyncFunction("setStreamAudio") { on: Boolean ->
+      audioOn = on
+      stream?.audioOn = on
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("streamHasAudio") {
+      stream?.hasAudio == true
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("playBeep") {
+      beeper?.play(beep, 1f, 1f, 1, 0, 1f)
+      Unit
+    }
 
     AsyncFunction("captureFrame") { src: List<Double>, dst: List<Double>, outWidth: Int, outHeight: Int, promise: Promise ->
       val current = stream
@@ -135,7 +155,23 @@ class CameraNativeModule : Module() {
       WatchService.onStopped = null
       appContext.reactContext?.let { WatchService.stop(it.applicationContext) }
       stopStream()
+      beeper?.release()
+      beeper = null
     }
+  }
+
+  private var audioOn = false
+  private var beeper: SoundPool? = null
+  private var beep = 0
+
+  private fun loadBeep(context: Context) {
+    val attributes = AudioAttributes.Builder()
+      .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+      .build()
+    val pool = SoundPool.Builder().setMaxStreams(1).setAudioAttributes(attributes).build()
+    beep = pool.load(context, R.raw.hit_beep, 1)
+    beeper = pool
   }
 
   private val timers = Handler(Looper.getMainLooper())

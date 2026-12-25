@@ -19,6 +19,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -55,6 +56,20 @@ class VideoStream(
   @Volatile private var lastFrameAt = 0L
   private var width = 0
   private var height = 0
+  private var audioFailed = false
+
+  /** Whether the stream carries sound that can be played. Known once it plays. Main thread only. */
+  var hasAudio = false
+    private set
+
+  /** Whether the stream's sound is heard. Main thread only. */
+  var audioOn = false
+    set(value) {
+      field = value
+      player?.volume = volumeFor(value)
+    }
+
+  private fun volumeFor(on: Boolean) = if (on) 1f else 0f
 
   private class Request(
     val src: FloatArray,
@@ -109,8 +124,12 @@ class VideoStream(
     }
     val exo = ExoPlayer.Builder(context, DefaultRenderersFactory(context).setMediaCodecSelector(selector)).build()
     player = exo
+    // The sound track is always selected, since RTSP picks its tracks only once; off means silent.
+    // No audio focus is asked for, so other apps keep playing.
+    exo.volume = volumeFor(audioOn)
     exo.addListener(object : Player.Listener {
       override fun onTracksChanged(tracks: Tracks) {
+        hasAudio = !audioFailed && tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO && it.isSupported }
         if (reader != null) return
         val format = tracks.groups
           .filter { it.type == C.TRACK_TYPE_VIDEO && it.length > 0 }
@@ -128,6 +147,10 @@ class VideoStream(
       }
 
       override fun onPlayerError(error: PlaybackException) {
+        if (!audioFailed && isFromAudio(exo, error)) {
+          playWithoutAudio(exo)
+          return
+        }
         val message = error.message ?: "The video could not be played"
         if (started) lose(message) else fail(message)
       }
@@ -137,6 +160,20 @@ class VideoStream(
     exo.prepare()
     // Give up when no picture has arrived in time.
     main.postDelayed({ if (!started) fail("No video arrived from the camera") }, FIRST_FRAME_MS)
+  }
+
+  private fun isFromAudio(exo: ExoPlayer, error: PlaybackException): Boolean =
+    error is ExoPlaybackException &&
+      error.type == ExoPlaybackException.TYPE_RENDERER &&
+      exo.getRendererType(error.rendererIndex) == C.TRACK_TYPE_AUDIO
+
+  /** The picture matters more than the sound: starts the same stream again with the sound track left out. */
+  private fun playWithoutAudio(exo: ExoPlayer) {
+    audioFailed = true
+    hasAudio = false
+    exo.trackSelectionParameters =
+      exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+    exo.prepare()
   }
 
   private fun attachReader() {
