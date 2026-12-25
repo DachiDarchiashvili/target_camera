@@ -104,7 +104,8 @@ change.
 - **Visual** (default **(my call)**): the new marker pulses in yellow three times, about 2.4 s. With
   A small puff of smoke rises from the hit as the first pulse starts. With reduced motion on, a still
   yellow ring for the same time and no smoke.
-- **Visual & audio:** the same, plus the owner's hit sound (0.65 s) bundled with the app.
+- **Visual & audio:** the same, plus the owner's hit sound (0.65 s) bundled with the app. It follows the media volume,
+  so silent mode does not mute it.
 - For detected holes only, not for hits added by hand **(my call)**. Choosing an option in the popup
   previews it.
 - The beep plays whenever a hole is detected, including on other screens and with the app in the

@@ -166,7 +166,7 @@ class CameraNativeModule : Module() {
 
   private fun loadBeep(context: Context) {
     val attributes = AudioAttributes.Builder()
-      .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+      .setUsage(AudioAttributes.USAGE_MEDIA)
       .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
       .build()
     val pool = SoundPool.Builder().setMaxStreams(1).setAudioAttributes(attributes).build()
