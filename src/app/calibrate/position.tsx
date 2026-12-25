@@ -1,5 +1,6 @@
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Path } from 'react-native-svg';
 
@@ -15,15 +16,12 @@ import { useAppStore } from '@/store/AppStore';
 
 const REFRESH_MS = 700;
 
-const TIPS = [
-  'Fill most of the picture with the target. The closer the camera, the sharper the holes.',
-  'Keep the camera level and straight on to the target. A steep angle stretches the picture.',
-  'Keep the whole target inside the picture, with a little room around it.',
-];
+const TIPS = ['tipFill', 'tipLevel', 'tipWhole'] as const;
 
 export default function PositionScreen() {
   const { state, camera } = useAppStore();
   const window = useWindowDimensions();
+  const { t } = useTranslation();
   const live = useCapture(camera, undefined, REFRESH_MS);
   const [touching, setTouching] = useState(false);
 
@@ -41,12 +39,12 @@ export default function PositionScreen() {
     <Screen
       header={<ProgressHeader step={2} />}
       scrollEnabled={!touching}
-      title="Position the camera"
-      subtitle={real ? 'Live view. Move the camera or its stand until the target looks right.' : 'Simulated camera. A real camera shows its live view here.'}
+      title={t('calibrate.positionTitle')}
+      subtitle={t(real ? 'calibrate.positionLive' : 'calibrate.positionSimulated')}
       footer={
         <Button
           variant="primary"
-          label="Take frame and mark the target"
+          label={t('calibrate.takeFrame')}
           onPress={() => router.push('/calibrate/shape')}
         />
       }
@@ -54,7 +52,7 @@ export default function PositionScreen() {
       <Zoomable
         view={{ width, height }}
         content={{ width, height }}
-        label="Camera picture. Pinch or double tap to zoom, drag to move."
+        label={t('calibrate.picture')}
         onInteracting={setTouching}
       >
         {(zoom) => (
@@ -65,10 +63,10 @@ export default function PositionScreen() {
         )}
       </Zoomable>
       {live.error && <Text style={styles.error}>{live.error}</Text>}
-      {real && <Text style={styles.size}>{frame.width}×{frame.height} pixels</Text>}
+      {real && <Text style={styles.size}>{t('calibrate.pixels', { width: frame.width, height: frame.height })}</Text>}
       <View style={styles.tips}>
         {TIPS.map((tip) => (
-          <Text key={tip} style={styles.tip}>• {tip}</Text>
+          <Text key={tip} style={styles.tip}>• {t(`calibrate.${tip}`)}</Text>
         ))}
       </View>
     </Screen>

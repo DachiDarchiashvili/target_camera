@@ -16,6 +16,9 @@ i18n.init({
 
 export const t = i18n.t.bind(i18n);
 
+/** Always English, for data that is stored or handed to another app. */
+export const english = i18n.getFixedT('en');
+
 export function setLanguage(code: LanguageCode): void {
   i18n.changeLanguage(code);
 }

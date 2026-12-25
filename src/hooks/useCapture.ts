@@ -1,5 +1,6 @@
 import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import type { CameraSource } from '@/camera/types';
 import type { Warp } from '@/domain/calibration';
@@ -23,6 +24,8 @@ type Result = {
  */
 export function useCapture(camera: CameraSource, warp?: Warp, everyMs?: number): Result {
   const [uri, setUri] = useState<string | null>(null);
+  const { t } = useTranslation();
+  // Empty for a failure that came without a message of its own.
   const [error, setError] = useState<string | null>(null);
   const active = useAppActive();
   const focused = useIsFocused();
@@ -42,7 +45,7 @@ export function useCapture(camera: CameraSource, warp?: Warp, everyMs?: number):
         setUri(frame.uri);
         setError(null);
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'No picture from the camera'))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : ''))
       .finally(() => {
         busy.current = false;
       });
@@ -56,5 +59,5 @@ export function useCapture(camera: CameraSource, warp?: Warp, everyMs?: number):
     return () => clearInterval(timer);
   }, [take, everyMs, visible]);
 
-  return { uri, error, retake: take };
+  return { uri, error: error === '' ? t('calibrate.noPicture') : error, retake: take };
 }

@@ -1,3 +1,7 @@
+import type { TFunction } from 'i18next';
+
+import { t as current } from '@/i18n';
+
 import type { Size } from './geometry';
 import { groupHits, type SizeEntry } from './grouping';
 import type { Hit } from './hits';
@@ -22,11 +26,24 @@ export type SessionRecord = {
   imageUri: string | null;
 };
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 /** "17 Dec · 200 m" for a session saved at `when`. */
-export const sessionLabel = (when: Date, distanceM: number): string =>
-  `${when.getDate()} ${MONTHS[when.getMonth()]} · ${distanceM} m`;
+export const sessionLabel = (when: Date, distanceM: number, t: TFunction = current): string =>
+  t('sessions.date', {
+    day: when.getDate(),
+    month: t(`months.${when.getMonth()}`),
+    distance: distanceM,
+    unit: t('units.m'),
+  });
+
+/**
+ * A session's name in the current language, built from the time in its id; any other id keeps its
+ * stored label. A component passes its own `t`, so that the React Compiler words it again.
+ */
+export function sessionTitle(s: SessionRecord, t: TFunction = current): string {
+  if (s.id === 'current') return t('sessions.today', { distance: s.distanceM, unit: t('units.m') });
+  const saved = /^session-(\d+)$/.exec(s.id);
+  return saved ? sessionLabel(new Date(Number(saved[1])), s.distanceM, t) : s.label;
+}
 
 export const shotCount = (s: SessionRecord): number =>
   s.strings.reduce((sum, string) => sum + string.hits.length, 0);

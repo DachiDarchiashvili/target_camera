@@ -1,5 +1,6 @@
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Circle, G, Path, Polygon } from 'react-native-svg';
 
@@ -18,15 +19,8 @@ import { silhouetteOutline } from '@/domain/silhouette';
 import { useCapture } from '@/hooks/useCapture';
 import { useAppStore } from '@/store/AppStore';
 
-const SHAPES: { value: Shape; label: string }[] = [
-  { value: 'square', label: 'Square' },
-  { value: 'rectangle', label: 'Rectangle' },
-  { value: 'circle', label: 'Circle' },
-];
-const PERSON_SHAPES: { value: Shape; label: string }[] = [
-  { value: 'silhouetteSquare', label: 'Person, square' },
-  { value: 'silhouetteRound', label: 'Person, rounded' },
-];
+const SHAPES = ['square', 'rectangle', 'circle'] as const;
+const PERSON_SHAPES = ['silhouetteSquare', 'silhouetteRound'] as const;
 const CORNERS = fromDesign([[82, 66], [276, 44], [294, 272], [78, 226]]);
 const EDGES = fromDesign([[172, 58], [270, 143], [184, 252], [84, 156]]);
 const defaults = (shape: Shape) => (shape === 'circle' ? EDGES : CORNERS);
@@ -49,6 +43,7 @@ function outline(shape: Shape, handles: Quad): Point[] {
 export default function ShapeScreen() {
   const { state, camera } = useAppStore();
   const window = useWindowDimensions();
+  const { t } = useTranslation();
   const [shape, setShape] = useState<Shape>(state.calibration?.shape ?? 'square');
   const real = camera.capture !== undefined;
   // A real frame has its own size, so the first handles are laid out on it; the simulated ones use the design's.
@@ -119,25 +114,24 @@ export default function ShapeScreen() {
   );
 
   const loupeSide = LOUPE / scale / 2.5;
+  const options = (values: readonly Shape[]) => values.map((value) => ({ value, label: t(`calibrate.${value}`) }));
 
   return (
     <Screen
       header={<ProgressHeader step={2} />}
       // A native ScrollView would otherwise take over a vertical handle drag.
       scrollEnabled={drag === null}
-      title="Match the target"
-      subtitle={`${real ? 'Live camera.' : 'Simulated camera.'} ${shape === 'circle'
-        ? 'Drag the handles onto the top, right, bottom and left edges.'
-        : isSilhouette(shape)
-          ? 'Drag the corners of the box until the figure sits on the target: top of the head, the shoulders, the bottom edge.'
-          : 'Pick a shape, then drag each handle onto a corner.'}`}
+      title={t('calibrate.matchTitle')}
+      subtitle={`${t(real ? 'calibrate.liveCamera' : 'calibrate.simulatedCamera')} ${t(
+        shape === 'circle' ? 'calibrate.matchCircle' : isSilhouette(shape) ? 'calibrate.matchPerson' : 'calibrate.matchCorners',
+      )}`}
       footer={
         <View style={styles.row}>
-          <Button flex={1} label="Retake frame" onPress={() => { photo.retake(); setHandles(startHandles(shape)); }} />
+          <Button flex={1} label={t('calibrate.retake')} onPress={() => { photo.retake(); setHandles(startHandles(shape)); }} />
           <Button
             flex={2}
             variant="primary"
-            label="Next: size"
+            label={t('calibrate.nextSize')}
             onPress={() => router.push({
               pathname: '/calibrate/size',
               params: { shape, handles: JSON.stringify(handles) },
@@ -146,14 +140,14 @@ export default function ShapeScreen() {
         </View>
       }
     >
-      <Segmented options={SHAPES} value={shape} onChange={pickShape} />
-      <Segmented options={PERSON_SHAPES} value={shape} onChange={pickShape} />
+      <Segmented options={options(SHAPES)} value={shape} onChange={pickShape} />
+      <Segmented options={options(PERSON_SHAPES)} value={shape} onChange={pickShape} />
       {photo.error && <Text style={styles.error}>{photo.error}</Text>}
       <View style={{ width, alignSelf: 'center' }}>
         <TouchSurface
           width={width}
           height={height}
-          label="Captured frame with adjustable target outline"
+          label={t('calibrate.frame')}
           onStart={grab}
           onMove={dragTo}
           onEnd={() => setDrag(null)}

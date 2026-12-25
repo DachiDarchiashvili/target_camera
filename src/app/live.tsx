@@ -210,7 +210,7 @@ export default function LiveScreen() {
         <Screen
           header={
             <LiveHeader
-              title={`${setup.distanceM} ${t('units.m')} · ${caliberName(setup.caliberId, setup.customMm)}`}
+              title={`${setup.distanceM} ${t('units.m')} · ${caliberName(setup.caliberId, setup.customMm, t)}`}
               simulated={!camera.capture}
               link={link}
               detection={detection}

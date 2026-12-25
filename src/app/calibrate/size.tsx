@@ -1,5 +1,6 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Button } from '@/components/Button';
@@ -20,6 +21,7 @@ import { useAppStore } from '@/store/AppStore';
 export default function SizeScreen() {
   const { state, dispatch, camera } = useAppStore();
   const window = useWindowDimensions();
+  const { t } = useTranslation();
   const params = useLocalSearchParams<{ shape: Shape; handles: string }>();
   const last = state.calibration;
   const [widthText, setWidthText] = useState(last ? String(last.widthCm) : '');
@@ -58,7 +60,7 @@ export default function SizeScreen() {
     router.replace('/live');
   };
 
-  const diameter = shape === 'circle' ? ' (diameter)' : '';
+  const round = shape === 'circle';
   const maxSize = Math.min(window.width - 90, 360);
   const preview = calibration && targetViewSize(calibration, maxSize);
 
@@ -66,22 +68,24 @@ export default function SizeScreen() {
     <Screen
       header={<ProgressHeader step={2} />}
       scrollEnabled={!touching}
-      title="Real size"
-      subtitle={`${camera.capture ? 'Live camera.' : 'Simulated camera.'} ${isSilhouette(shape) ? 'Measure the box around the figure, from shoulder to shoulder and from the top of the head to the bottom, and enter it.' : 'Measure the outlined area and enter it.'}`}
+      title={t('calibrate.sizeTitle')}
+      subtitle={`${t(camera.capture ? 'calibrate.liveCamera' : 'calibrate.simulatedCamera')} ${t(
+        isSilhouette(shape) ? 'calibrate.measurePerson' : 'calibrate.measure',
+      )}`}
       footer={
         <View style={styles.row}>
-          <Button flex={1} label="Adjust shape" onPress={() => router.back()} />
-          <Button flex={2} variant="primary" label="Start camera" disabled={!calibration} onPress={start} />
+          <Button flex={1} label={t('calibrate.adjustShape')} onPress={() => router.back()} />
+          <Button flex={2} variant="primary" label={t('calibrate.startCamera')} disabled={!calibration} onPress={start} />
         </View>
       }
     >
       <View style={styles.row}>
         <View style={styles.field}>
-          <Field label={`Width, cm${diameter}`} value={widthText} onChangeText={setWidth} keyboardType="decimal-pad" />
+          <Field label={t(round ? 'calibrate.widthDiameter' : 'calibrate.width')} value={widthText} onChangeText={setWidth} keyboardType="decimal-pad" />
         </View>
         <View style={styles.field}>
           <Field
-            label={`Height, cm${diameter}`}
+            label={t(round ? 'calibrate.heightDiameter' : 'calibrate.height')}
             value={shape === 'square' ? widthText : heightText}
             onChangeText={setHeight}
             keyboardType="decimal-pad"
@@ -91,11 +95,11 @@ export default function SizeScreen() {
       {calibration && preview && (
         <>
           <View style={styles.preview}>
-            <Text style={styles.caption}>Corrected preview</Text>
+            <Text style={styles.caption}>{t('calibrate.preview')}</Text>
             <Zoomable
               view={preview}
               content={preview}
-              label="Corrected preview. Pinch or double tap to zoom, drag to move."
+              label={t('calibrate.previewLabel')}
               onInteracting={setTouching}
               onZoom={setZoom}
             >
@@ -105,9 +109,7 @@ export default function SizeScreen() {
             </Zoomable>
           </View>
           <Text style={[styles.notice, !sharp && styles.warning]}>
-            {sharp
-              ? `Sharp enough: a ${bullet} mm hole is about ${Math.round(pixels!)} pixels wide.`
-              : `A ${bullet} mm hole is only about ${Math.round(pixels!)} pixels wide. Move the camera closer to the target.`}
+            {t(sharp ? 'calibrate.sharp' : 'calibrate.blurry', { size: bullet, pixels: Math.round(pixels!) })}
           </Text>
         </>
       )}

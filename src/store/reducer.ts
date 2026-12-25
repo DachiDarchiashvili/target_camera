@@ -5,6 +5,7 @@ import { addHit, deleteHit, emptyLog, moveHit, reorderHit, undo, type HitLog } f
 import { sessionLabel, type SessionRecord, type ShotString } from '@/domain/session';
 import { carryAim, DEFAULT_CLICK, setAim, type AimMark, type ClickValue } from '@/domain/sight';
 import { changeGroupSize, splitFor, type SizeMark } from '@/domain/split';
+import { english } from '@/i18n';
 import type { LanguageCode } from '@/i18n/languages';
 
 export type Setup = { distanceM: number; caliberId: CaliberId; customMm: number | null };
@@ -178,7 +179,7 @@ export function reducer(state: AppState, action: Action): AppState {
       const saved = {
         ...run,
         id: action.id,
-        label: sessionLabel(new Date(action.now), run.distanceM),
+        label: sessionLabel(new Date(action.now), run.distanceM, english),
         imageUri: action.imageUri,
       };
       return {
@@ -215,7 +216,7 @@ export function currentSession(state: AppState): SessionRecord | null {
     id: 'current',
     label: `Today · ${setup.distanceM} m`,
     distanceM: setup.distanceM,
-    caliber: caliberName(setup.caliberId, setup.customMm),
+    caliber: caliberName(setup.caliberId, setup.customMm, english),
     perGroup: state.perGroup,
     strings,
     notes,

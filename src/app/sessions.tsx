@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
@@ -14,8 +15,9 @@ import { StorageNotice } from '@/components/StorageNotice';
 import { TargetView, targetViewSize } from '@/components/TargetView';
 import { REDRAW_MS, Zoomable, type ZoomHandle } from '@/components/Zoomable';
 import { Colors, Fonts } from '@/constants/theme';
+import { caliberName, shownCaliber } from '@/domain/calibers';
 import { groupHits } from '@/domain/grouping';
-import { bestMoa, sessionLabel, shotCount, type SessionRecord } from '@/domain/session';
+import { bestMoa, sessionTitle, shotCount, type SessionRecord } from '@/domain/session';
 import { splitFor } from '@/domain/split';
 import { deleteImage, keepImage, shareImage } from '@/persistence/sessionImage';
 import { useAppStore } from '@/store/AppStore';
@@ -25,6 +27,7 @@ export default function SessionsScreen() {
   const { state, dispatch, camera } = useAppStore();
   const { photo } = useLocalSearchParams<{ photo?: string }>();
   const window = useWindowDimensions();
+  const { t } = useTranslation();
   const card = useRef<ComponentRef<typeof View>>(null);
   const zoomable = useRef<ZoomHandle>(null);
   const [touching, setTouching] = useState(false);
@@ -56,9 +59,9 @@ export default function SessionsScreen() {
     setMessage(null);
     try {
       shared.current = await snapshot();
-      if (!(await shareImage(shared.current, 'Target'))) setMessage('Sharing is not available on this device.');
+      if (!(await shareImage(shared.current, t('sessions.shareDialog')))) setMessage(t('sessions.noSharing'));
     } catch {
-      setMessage('Could not make or share the picture.');
+      setMessage(t('sessions.shareFailed'));
     } finally {
       setBusy(false);
     }
@@ -73,9 +76,9 @@ export default function SessionsScreen() {
     try {
       const imageUri = keepImage(await snapshot(), id);
       dispatch({ type: 'sessionFinished', id, now: now.toISOString(), imageUri });
-      setMessage(`Saved as ${sessionLabel(now, current.distanceM)}. A new session has started.`);
+      setMessage(t('sessions.saved', { title: sessionTitle({ ...current, id }, t) }));
     } catch {
-      setMessage('Could not save the picture, so the session was not saved.');
+      setMessage(t('sessions.saveFailed'));
     } finally {
       setBusy(false);
     }
@@ -84,9 +87,9 @@ export default function SessionsScreen() {
   const shareOld = async (s: SessionRecord) => {
     if (!s.imageUri) return;
     try {
-      if (!(await shareImage(s.imageUri, s.label))) setMessage('Sharing is not available on this device.');
+      if (!(await shareImage(s.imageUri, sessionTitle(s, t)))) setMessage(t('sessions.noSharing'));
     } catch {
-      setMessage('Could not share that picture.');
+      setMessage(t('sessions.shareOldFailed'));
     }
   };
 
@@ -98,14 +101,14 @@ export default function SessionsScreen() {
 
   return (
     <Screen
-      title="Sessions"
+      title={t('sessions.title')}
       scrollEnabled={!touching}
-      subtitle="Saved on this phone. Works without internet."
+      subtitle={t('sessions.subtitle')}
       footer={
         <>
-          <Button variant="primary" label="Share target image" disabled={!showCard || busy} onPress={share} />
-          <Button label="Finish and save session" disabled={!showCard || busy} onPress={finish} />
-          <Button label="Back to live view" onPress={() => router.back()} />
+          <Button variant="primary" label={t('sessions.shareImage')} disabled={!showCard || busy} onPress={share} />
+          <Button label={t('sessions.finish')} disabled={!showCard || busy} onPress={finish} />
+          <Button label={t('sessions.backToLive')} onPress={() => router.back()} />
         </>
       }
     >
@@ -117,13 +120,13 @@ export default function SessionsScreen() {
           {/* This card is what gets saved and shared. */}
           <View ref={card} collapsable={false} style={styles.card}>
             <Text style={styles.cardTitle}>
-              {setup.distanceM} m · {current.caliber}
+              {setup.distanceM} {t('units.m')} · {caliberName(setup.caliberId, setup.customMm, t)}
             </Text>
             <Zoomable
               ref={zoomable}
               view={size!}
               content={size!}
-              label="Target with numbered hits. Pinch or double tap to zoom, drag to move."
+              label={t('live.target')}
               onInteracting={setTouching}
             >
               {(zoom) => (
@@ -140,20 +143,26 @@ export default function SessionsScreen() {
             <Text style={styles.small}>
               {groups.length
                 ? groups
-                    .map((g) => `Group ${g.number}: ${g.hits.length} shots${g.moa === null ? '' : `, ${g.moa.toFixed(2)} MOA`}`)
+                    .map((g) => {
+                      const line = t('sessions.groupLine', {
+                        number: g.number,
+                        shots: t('live.shots', { count: g.hits.length }),
+                      });
+                      return g.moa === null ? line : `${line}, ${g.moa.toFixed(2)} MOA`;
+                    })
                     .join('\n')
-                : 'No shots on this target yet.'}
+                : t('sessions.noGroups')}
             </Text>
             {state.notes ? <Text style={styles.small}>{state.notes}</Text> : null}
           </View>
-          <Text style={styles.hint}>Zoom is for looking. The shared picture always shows the whole target.</Text>
+          <Text style={styles.hint}>{t('sessions.zoomHint')}</Text>
         </>
       ) : (
-        <Text style={styles.small}>No shots yet. The target picture can be shared once you have shot.</Text>
+        <Text style={styles.small}>{t('sessions.empty')}</Text>
       )}
 
       <Field
-        label="Notes for this session"
+        label={t('sessions.notes')}
         value={state.notes}
         onChangeText={(notes) => dispatch({ type: 'notesChanged', notes })}
         multiline
@@ -170,17 +179,17 @@ export default function SessionsScreen() {
           onDelete={() => setDeleting(s)}
         />
       ))}
-      {!current && state.history.length === 0 && <Text style={styles.small}>No saved sessions yet.</Text>}
+      {!current && state.history.length === 0 && <Text style={styles.small}>{t('sessions.none')}</Text>}
 
-      <ImageViewer uri={viewing?.imageUri ?? null} title={viewing?.label ?? ''} onClose={() => setViewing(null)} />
+      <ImageViewer uri={viewing?.imageUri ?? null} title={viewing ? sessionTitle(viewing, t) : ''} onClose={() => setViewing(null)} />
 
-      <BottomSheet visible={deleting !== null} onClose={() => setDeleting(null)} title="Delete this session?">
+      <BottomSheet visible={deleting !== null} onClose={() => setDeleting(null)} title={t('sessions.deleteTitle')}>
         <Text style={styles.label}>
-          {deleting && `${deleting.label} · ${shotCount(deleting)} shots`}
+          {deleting && `${sessionTitle(deleting, t)} · ${t('live.shots', { count: shotCount(deleting) })}`}
         </Text>
-        <Text style={styles.small}>Its picture, shots and notes are deleted for good.</Text>
-        <Button variant="primary" label="Delete" onPress={() => deleting && remove(deleting)} />
-        <Button label="Keep it" onPress={() => setDeleting(null)} />
+        <Text style={styles.small}>{t('sessions.deleteText')}</Text>
+        <Button variant="primary" label={t('common.delete')} onPress={() => deleting && remove(deleting)} />
+        <Button label={t('sessions.keep')} onPress={() => setDeleting(null)} />
       </BottomSheet>
     </Screen>
   );
@@ -195,6 +204,8 @@ type RowProps = {
 };
 
 function Row({ session, running, onOpen, onShare, onDelete }: RowProps) {
+  const { t } = useTranslation();
+  const title = sessionTitle(session, t);
   const best = bestMoa(session, session.perGroup);
   const last = session.strings.at(-1)!;
   const shots = shotCount(session);
@@ -203,7 +214,7 @@ function Row({ session, running, onOpen, onShare, onDelete }: RowProps) {
       {session.imageUri ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Open picture of ${session.label}`}
+          accessibilityLabel={t('sessions.open', { title })}
           android_ripple={{ color: Colors.borderStrong, foreground: true }}
           onPress={onOpen}
         >
@@ -213,21 +224,21 @@ function Row({ session, running, onOpen, onShare, onDelete }: RowProps) {
         <Thumbnail string={last} />
       )}
       <View style={styles.main}>
-        <Text style={styles.label}>{running ? 'This session (running)' : session.label}</Text>
+        <Text style={styles.label}>{running ? t('sessions.running') : title}</Text>
         <Text style={styles.small}>
-          {session.caliber} · {shots} {shots === 1 ? 'shot' : 'shots'}
+          {shownCaliber(session.caliber, t)} · {t('live.shots', { count: shots })}
         </Text>
         {session.notes ? <Text numberOfLines={1} style={styles.small}>{session.notes}</Text> : null}
         {!running && (
           <View style={styles.actions}>
-            {session.imageUri && <Button label="Share" onPress={onShare ?? (() => {})} />}
-            <Button label="Delete" accessibilityLabel={`Delete ${session.label}`} onPress={onDelete ?? (() => {})} />
+            {session.imageUri && <Button label={t('common.share')} onPress={onShare ?? (() => {})} />}
+            <Button label={t('common.delete')} accessibilityLabel={t('sessions.delete', { title })} onPress={onDelete ?? (() => {})} />
           </View>
         )}
       </View>
       <View style={styles.best}>
         <Text style={styles.moa}>{best === null ? '—' : best.toFixed(2)}</Text>
-        <Text style={styles.small}>best MOA</Text>
+        <Text style={styles.small}>{t('sessions.best')}</Text>
       </View>
     </View>
   );
