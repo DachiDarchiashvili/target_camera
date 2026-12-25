@@ -8,7 +8,7 @@ Where this document and a board differ, this document wins.
 |------|--------|
 | Live view | `Live`, `LiveQuick`, `LiveZoom`, `LiveEdit`, `LiveNewHit`, `Moved` |
 | Menu and popups | `LiveMenu`, `LiveOptions`, `LiveGroup`, `LiveEffects`, `LiveClear`, `LiveReset` |
-| Review | `Sight`, `Sessions`, `SessionPicture` |
+| Review | `Sight`, `SightClick`, `SightEmpty`, `Sessions`, `SessionPicture` |
 
 Lines marked **(my call)** were not discussed; change any of them when reviewing.
 
