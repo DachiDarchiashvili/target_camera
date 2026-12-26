@@ -97,6 +97,8 @@ npm run android
 
 To start the development server without opening a device, run `npm start`.
 
+To put a second copy, **Target Camera Test**, on a phone over Wi-Fi, see [the test build](docs/test-build.md).
+
 ## Run with Expo (quick testing)
 
 1. Install dependencies: `npm install` (or `npm ci` for the exact locked versions).
