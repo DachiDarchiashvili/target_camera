@@ -329,6 +329,7 @@
     "noPictureSize": "The camera did not say how big its picture is",
     "noVideo": "No video arrived from the camera",
     "stalled": "No picture has arrived for {{seconds}} seconds",
+    "behind": "The video has fallen {{seconds}} seconds behind",
     "videoStopped": "The video stopped",
     "noNewPicture": "No new picture arrived from the camera",
     "noFrame": "No picture",

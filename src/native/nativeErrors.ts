@@ -12,6 +12,7 @@ const KEYS = {
   E_VIDEO_NO_SIZE: 'camera.noPictureSize',
   E_VIDEO_NO_FRAMES: 'camera.noVideo',
   E_VIDEO_STALLED: 'camera.stalled',
+  E_VIDEO_BEHIND: 'camera.behind',
   E_VIDEO_STOPPED: 'camera.videoStopped',
   E_NO_NEW_PICTURE: 'camera.noNewPicture',
   E_NO_PICTURE: 'camera.noFrame',

@@ -16,6 +16,7 @@ class AppError(val code: String, message: String, val seconds: Long? = null) : I
     fun noSize() = AppError("E_VIDEO_NO_SIZE", "The camera did not say how big its picture is")
     fun noVideo() = AppError("E_VIDEO_NO_FRAMES", "No video arrived from the camera")
     fun stalled(seconds: Long) = AppError("E_VIDEO_STALLED", "No picture has arrived for $seconds seconds", seconds)
+    fun behind(seconds: Long) = AppError("E_VIDEO_BEHIND", "The video has fallen $seconds seconds behind", seconds)
     fun stopped() = AppError("E_VIDEO_STOPPED", "The video stopped")
     fun noNewPicture() = AppError("E_NO_NEW_PICTURE", "No new picture arrived from the camera")
     fun noPicture() = AppError("E_NO_PICTURE", "No picture")

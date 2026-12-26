@@ -54,6 +54,9 @@ class VideoStream(
   private var released = false
   private var lost = false
   @Volatile private var lastFrameAt = 0L
+  // How old the picture on screen is, as the clock minus the frame's own time. Only its growth means anything.
+  @Volatile private var leastAge = Long.MAX_VALUE
+  @Volatile private var age = 0L
   private var width = 0
   private var height = 0
   private var audioFailed = false
@@ -174,6 +177,8 @@ class VideoStream(
     hasAudio = false
     exo.trackSelectionParameters =
       exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
+    // The stream starts over, and its frame times with it.
+    leastAge = Long.MAX_VALUE
     exo.prepare()
   }
 
@@ -181,7 +186,15 @@ class VideoStream(
     val imageReader = ImageReader.newInstance(width, height, ImageFormat.YUV_420_888, 3)
     reader = imageReader
     imageReader.setOnImageAvailableListener({ r -> onImage(r) }, workerHandler)
+    player?.setVideoFrameMetadataListener { presentationUs, _, _, _ -> onFrameTime(presentationUs) }
     player?.setVideoSurface(imageReader.surface)
+  }
+
+  /** Runs on the player's own thread, once for each frame it shows. */
+  private fun onFrameTime(presentationUs: Long) {
+    val now = android.os.SystemClock.elapsedRealtime() - presentationUs / 1000
+    if (now < leastAge) leastAge = now
+    age = now
   }
 
   private fun onImage(r: ImageReader) {
@@ -377,11 +390,20 @@ class VideoStream(
     onLost(failure)
   }
 
-  /** Raises the alarm when pictures stop arriving without the player noticing, as when Wi-Fi drops. */
+  /**
+   * Raises the alarm when pictures stop arriving without the player noticing, as when Wi-Fi drops,
+   * or when they keep coming but are old: after a hiccup the player does not catch up by itself,
+   * and a shooter would be looking at the past.
+   */
   private fun watchForStall() {
     if (released || lost) return
     if (android.os.SystemClock.elapsedRealtime() - lastFrameAt > STALL_MS) {
       lose(AppError.stalled(STALL_MS / 1000))
+      return
+    }
+    val behind = if (leastAge == Long.MAX_VALUE) 0 else age - leastAge
+    if (behind > BEHIND_MS) {
+      lose(AppError.behind(behind / 1000))
       return
     }
     main.postDelayed({ watchForStall() }, STALL_CHECK_MS)
@@ -421,6 +443,7 @@ class VideoStream(
     const val CAPTURE_MS = 4000L
     const val STALL_MS = 5000L
     const val STALL_CHECK_MS = 1000L
+    const val BEHIND_MS = 5000L
     const val KEEP_FILES = 3
     const val MAX_GRAY_PIXELS = 400 * 400
     const val JPEG_QUALITY = 92

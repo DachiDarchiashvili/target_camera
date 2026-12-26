@@ -60,7 +60,8 @@ The first-version features are all built. Most are untested on a real phone and 
   shots in a list of saved sessions (each can be shared or deleted) and starts a
   new session with the same setup, calibration and aim. With a real camera the
   picture is the live frame; in Expo Go it is the simulated target.
-- **Lost video:** if the stream fails or no picture arrives for 5 seconds, the
+- **Lost video:** if the stream fails, no picture arrives for 5 seconds, or the
+  picture falls more than 5 seconds behind the clock, the
   live view shows "Video lost" and the app starts the same stream again, waiting
   longer after each failure (up to 8 seconds). **Try now** skips the wait. Hits
   are kept, and detection pauses until the picture is steady again, so it does
