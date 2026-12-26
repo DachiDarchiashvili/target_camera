@@ -42,6 +42,7 @@ export function parityProblems(source: object, other: object, code: string): str
   for (const [key, line] of expected) {
     const translation = translated.get(key);
     if (translation === undefined) problems.push([key, 'missing']);
+    else if (translation.trim() === '') problems.push([key, 'empty']);
     else if (placeholders(translation) !== placeholders(line)) problems.push([key, 'placeholders differ']);
   }
   for (const key of translated.keys()) {

@@ -1,7 +1,7 @@
 import en from './locales/en.json';
 import ka from './locales/ka.json';
 
-/** Every language the app offers. A new one is its strings file and a line here. */
+/** Every language the app offers. A new one is its strings file, its import above and its line here. */
 export const LANGUAGES = [
   { code: 'en', strings: en },
   { code: 'ka', strings: ka },

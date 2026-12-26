@@ -78,6 +78,16 @@ flowchart TD
   custom bullet diameter.
 - Last used values are prefilled.
 
+## Language
+
+- The app is in English and Georgian. The user chooses on the first run, before the
+  splash screen page, and is not asked again.
+- **Language** in Options changes it at any time, and the whole app switches at once.
+- **Reset setup** keeps the language.
+- Units, dates, connection messages and the notification are translated. mrad, MOA,
+  caliber names and the data handed to Biallistics are not.
+- Adding a language takes one translated file: see [Translating](translating.md).
+
 ## Target calibration
 
 Width and height in centimetres are enough for scale, provided the user places

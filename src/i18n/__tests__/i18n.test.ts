@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import i18n, { setLanguage, t } from '../index';
-import { isLanguage, LANGUAGES, languageName } from '../languages';
+import { isLanguage, languageName } from '../languages';
 import { parityProblems } from '../parity';
 
 describe('strings', () => {
@@ -21,7 +21,8 @@ describe('languages', () => {
     expect(isLanguage(undefined)).toBe(false);
   });
   it('names each language in itself', () => {
-    expect(LANGUAGES.map(({ code }) => languageName(code))).toEqual(['English', 'ქართული']);
+    expect(languageName('en')).toBe('English');
+    expect(languageName('ka')).toBe('ქართული');
   });
 });
 
@@ -31,6 +32,9 @@ describe('parityProblems', () => {
     expect(parityProblems(source, { a: 'x', b: 'y', n_other: '{{count}}' }, 'ka')).toEqual([
       'a: placeholders differ', 'b: not in English', 'n_one: missing',
     ]);
+  });
+  it('reports an empty translation', () => {
+    expect(parityProblems({ a: 'Hi', b: 'Bye' }, { a: '', b: '  ' }, 'ka')).toEqual(['a: empty', 'b: empty']);
   });
   it('follows nested keys', () => {
     expect(parityProblems({ live: { addHit: 'Add' } }, { live: {} }, 'ka')).toEqual(['live.addHit: missing']);

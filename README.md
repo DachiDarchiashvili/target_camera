@@ -75,11 +75,13 @@ The first-version features are all built. Most are untested on a real phone and 
 - **Live view and menu:** tap the target for **Add hit** and **Undo**; tap a hit
   to move, delete or reorder it. The menu button holds **Clear**, **Sight
   adjustment** and **Options** (group size, last group only, stream audio, hit
-  effects, **Recalibrate** and **Reset setup**).
+  effects, **Language**, **Recalibrate** and **Reset setup**).
 - **Zoom:** pinch (1× to 6×), drag or double tap the target on the live view,
   Sight adjustment, Sessions, Position the camera and the size preview. A saved
   session's picture opens full screen. Shared and saved pictures always show the
   whole target.
+- **Languages:** English and Georgian, chosen on the first run and changed in
+  **Options**. To add another, see [Translating](docs/translating.md).
 - **Biallistics:** the app publishes the shooting state through a read-only
   content provider; see [the interface](docs/biallistics-interface.md).
 
@@ -123,6 +125,7 @@ and `npx expo-doctor` (project health).
 - [Store](src/store/) — App state, and [the provider](src/store/WatchProvider.tsx) that keeps detection going on every screen and in the background.
 - [Camera](src/camera/) — Finding, playing and reconnecting the camera, and the detection loop.
 - [Domain](src/domain/) — Calibration, detection, groups and sight maths, without React.
+- [Languages](src/i18n/) — The text of every screen, one file per language. [How to translate](docs/translating.md).
 - [Native module](modules/camera-native/) — Video, pictures, the background service and the Biallistics provider.
 - [Test camera](scripts/test-camera/) — A pretend camera for trying all of this without the real one.
 
