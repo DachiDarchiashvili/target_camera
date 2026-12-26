@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.accent,
   },
   panel: {
-    width: 278,
+    width: 312,
     borderRadius: 18,
     borderWidth: 1,
     borderColor: Colors.borderStrong,

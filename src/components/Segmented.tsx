@@ -30,7 +30,8 @@ export function Segmented<T extends string | number>({ options, value, onChange 
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8 },
-  clip: { flex: 1, borderRadius: 10, overflow: 'hidden' },
+  // Room in proportion to the words, so that a long one is not broken in the middle.
+  clip: { flexGrow: 1, flexShrink: 1, borderRadius: 10, overflow: 'hidden' },
   option: {
     minHeight: 46,
     borderRadius: 10,
